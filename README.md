@@ -154,15 +154,15 @@ You carry two guns. **Slot 1** is your survivor's signature gun, with unlimited 
 | Sawed-Off | 7 × 11 | 3.2/s | 2 / ∞ | Bruno's signature | Huge knockback, short range |
 | Twin Pistols | 10 | 8/s | 24 / ∞ | Mara's signature | Shots alternate between hands |
 | Nail Gun | 12 | 5.5/s | 30 / ∞ | Ivy's signature | Nails pierce 2 zombies |
-| Assault Rifle | 13 | 9/s | 30 / 210 | Wave 1 | Steady full-auto all-rounder |
-| Shotgun | 7 × 10 | 1.4/s | 6 / 42 | Wave 1 | Wrecks anything close |
+| Assault Rifle | 17 | 9/s | 30 / 210 | Wave 1 | Steady full-auto all-rounder |
+| Shotgun | 7 × 16 | 1.7/s | 6 / 42 | Wave 1 | Wrecks anything close |
 | SMG | 8 | 15/s | 40 / 280 | Wave 1 | Light hits, huge volume |
 | Flamethrower | 4 + burn | 22/s | 100 / 300 | Wave 3 | Passes through crowds, sets zombies on fire |
-| Sniper Rifle | 95 | 1/s | 5 / 30 | Wave 3 | Pierces 6 zombies |
-| Tesla Gun | 22 | 5/s | 30 / 150 | Wave 3 | Lightning chains to 3 more zombies |
-| Grenade Launcher | 55 (blast) | 1.6/s | 6 / 30 | Wave 5 | Lobbed shells burst on impact |
-| Rocket Launcher | 30 + 80 blast | 1.1/s | 4 / 20 | Wave 5 | Big blast radius, slow reload |
-| Minigun | 9 | 24/s | 200 / 600 | Wave 5 | Spins up first, slows you while firing |
+| Sniper Rifle | 130 | 1.4/s | 5 / 30 | Wave 3 | Pierces 8 zombies |
+| Tesla Gun | 20 | 5/s | 30 / 150 | Wave 3 | Lightning chains to 3 more zombies |
+| Grenade Launcher | 75 (blast) | 1.9/s | 6 / 36 | Wave 5 | Lobbed shells burst on impact |
+| Rocket Launcher | 30 + 120 blast | 1.1/s | 4 / 24 | Wave 5 | Huge blast radius, small magazine |
+| Minigun | 12 | 24/s | 200 / 600 | Wave 5 | Spins up first, slows you while firing |
 
 ### Zombies
 
