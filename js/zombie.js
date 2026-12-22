@@ -61,6 +61,7 @@ export class Zombie {
     this.x = x;
     this.y = y;
     this.r = d.r;
+    this.solidR = d.solidR;
     this.maxHp = this.hp = Math.round(d.hp * scale.hp);
     this.baseSpeed = d.speed * scale.speed * (d.boss ? 1 : rand(0.85, 1.15));
     this.dmg = d.dmg * scale.dmg;
@@ -80,7 +81,8 @@ export class Zombie {
     this.stun = 0;
     this.sawCd = 0;
     this.losT = rand(0, 0.35);
-    this.hasLos = false;
+    this.hasLos = false; // a clear shot at the target
+    this.hasPath = false; // nothing in the way of walking straight at it
     this.target = null;
     this.targetT = 0;
     this.state = 'walk';
@@ -194,17 +196,16 @@ export class Zombie {
       this.losT -= dt;
       if (this.losT <= 0) {
         this.losT = 0.3;
-        this.hasLos = d < 220 && map.los(this.x, this.y, tgt.x, tgt.y);
+        this.hasLos = d < 220 && map.clearShot(this.x, this.y, tgt.x, tgt.y);
+        // the flow field leads to players, not flares, so zombies always head straight for a flare
+        this.hasPath = d < 220 && (tgt.lure ? map.los(this.x, this.y, tgt.x, tgt.y) : map.clearPath(this.x, this.y, tgt.x, tgt.y));
       }
-      if (this.hasLos || d < 20) {
+      if (this.hasPath || d < this.r + (tgt.r ?? 5) + 3) {
         dirX = dx / d;
         dirY = dy / d;
       } else {
-        const ti = Math.floor(this.y / TILE) * map.w + Math.floor(this.x / TILE);
-        let n = map.next[ti];
+        const n = map.nextStep(this.x, this.y);
         if (n >= 0) {
-          const n2 = map.next[n];
-          if (n2 >= 0) n = n2;
           const tx = (n % map.w) * TILE + 8, ty = Math.floor(n / map.w) * TILE + 8;
           const ex = tx - this.x, ey = ty - this.y;
           const el = Math.hypot(ex, ey) || 1;

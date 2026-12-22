@@ -688,9 +688,10 @@ export class CityMap {
   }
 
   // Push a circle entity (x, y, r) out of solid tiles and props. Returns true if it collided.
+  // `solidR`: a smaller radius against the city only, so bosses fit through the gaps the flow field uses.
   resolveCircle(e) {
     let hit = false;
-    const r = e.r;
+    const r = e.solidR ?? e.r;
     for (let pass = 0; pass < 2; pass++) {
       const tx0 = Math.floor((e.x - r) / S), tx1 = Math.floor((e.x + r) / S);
       const ty0 = Math.floor((e.y - r) / S), ty1 = Math.floor((e.y + r) / S);
@@ -720,21 +721,40 @@ export class CityMap {
 
   // Does a bullet at (x, y) hit something solid?
   bulletBlocked(x, y) {
-    if (this.isSolidAt(x, y)) return true;
+    return this.isSolidAt(x, y) || this.propAt(x, y, true);
+  }
+
+  // Is there a prop at (x, y)? `cover`: only count the ones that stop bullets (trees don't).
+  propAt(x, y, cover = false) {
     const tx = Math.floor(x / S), ty = Math.floor(y / S);
-    if (!this.inBounds(tx, ty)) return true;
+    if (!this.inBounds(tx, ty)) return false;
     for (const p of this.propGrid[ty * this.w + tx]) {
-      if (p.blocksBullets && x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
+      if ((p.blocksBullets || !cover) && x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
     }
     return false;
   }
 
+  // Three kinds of straight line from one point to another. los: no walls in the way (you can see
+  // over a car). clearShot: nothing that would stop a bullet. clearPath: nothing to walk into.
   los(x0, y0, x1, y1) {
+    return this.lineClear(x0, y0, x1, y1, (x, y) => this.isSolidAt(x, y));
+  }
+  clearShot(x0, y0, x1, y1) {
+    // a target pressed up against a prop can still be hit, so props right next to it don't count
+    const near = 6 * 6;
+    return this.lineClear(x0, y0, x1, y1, (x, y) =>
+      this.isSolidAt(x, y) || ((x - x1) ** 2 + (y - y1) ** 2 > near && this.propAt(x, y, true)));
+  }
+  clearPath(x0, y0, x1, y1) {
+    return this.lineClear(x0, y0, x1, y1, (x, y) => this.isSolidAt(x, y) || this.propAt(x, y));
+  }
+
+  lineClear(x0, y0, x1, y1, blocked) {
     const d = Math.hypot(x1 - x0, y1 - y0);
     const steps = Math.ceil(d / 6);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (this.isSolidAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+      if (blocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
     }
     return true;
   }
@@ -763,7 +783,14 @@ export class CityMap {
       if (!this.inBounds(tx, ty)) continue;
       const i = this.idx(tx, ty);
       dist[i] = 0;
-      heap.push(i, 0);
+      // next to a thin prop, only start from the player's own side of it
+      const open = walk[i] ? [] : this.openNeighbors(s.x, s.y);
+      if (!open.length) heap.push(i, 0);
+      for (const [j, c] of open) {
+        if (c >= dist[j]) continue;
+        dist[j] = c;
+        heap.push(j, c);
+      }
     }
     while (heap.size) {
       const i = heap.pop();
@@ -803,6 +830,38 @@ export class CityMap {
       }
       next[i] = bi;
     }
+  }
+
+  // Walkable tiles around (x, y) that can be reached in a straight line: [index, cost] pairs.
+  openNeighbors(x, y) {
+    const tx = Math.floor(x / S), ty = Math.floor(y / S);
+    const out = [];
+    for (const [dx, dy, c] of DIRS) {
+      const nx = tx + dx, ny = ty + dy;
+      if (!this.inBounds(nx, ny)) continue;
+      const j = this.idx(nx, ny);
+      if (this.walk[j] && this.clearPath(x, y, nx * S + 8, ny * S + 8)) out.push([j, c]);
+    }
+    return out;
+  }
+
+  // The tile to walk to next from (x, y), or -1 to head straight for the player.
+  nextStep(x, y) {
+    const i = this.idx(Math.floor(x / S), Math.floor(y / S));
+    if (this.walk[i]) {
+      // look two tiles ahead for smoother paths
+      const n = this.next[i];
+      return n >= 0 && this.next[n] >= 0 ? this.next[n] : n;
+    }
+    // a tile partly covered by a prop: its own `next` may be on the far side, so pick one we can reach
+    let best = -1, bd = Infinity;
+    for (const [j, c] of this.openNeighbors(x, y)) {
+      if (this.dist[j] + c < bd) {
+        bd = this.dist[j] + c;
+        best = j;
+      }
+    }
+    return best >= 0 ? best : this.next[i];
   }
 
   // ---------------------------------------------------------------- baking the background

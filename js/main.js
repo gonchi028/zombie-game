@@ -19,8 +19,8 @@ const music = new Music(sfx);
 let game = null;
 
 function controllersFor(mode) {
-  const p1 = (pad) => new HybridController(new KeyboardMouseController(input), new TouchController(touch), new GamepadController(input, pad));
-  if (mode === 1) return [p1(0)];
+  const p1 = (...pads) => new HybridController(new KeyboardMouseController(input), new TouchController(touch), ...pads.map((n) => new GamepadController(input, n)));
+  if (mode === 1) return [p1(0, 1)]; // solo: either gamepad works
   // Co-op: P1 on keyboard+mouse or touch (or a 2nd gamepad), P2 on the first gamepad (or arrow keys).
   return [p1(1), new HybridController(new ArrowsController(input), new GamepadController(input, 0))];
 }
@@ -120,6 +120,7 @@ function startRun(mode, chars) {
 }
 
 function beginRun(mode, chars) {
+  input.resetPadSlots();
   game.newRun(mode, chars, controllersFor(mode));
   guardBack();
 }

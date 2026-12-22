@@ -11,7 +11,8 @@ export class Input {
     this.keys = new Set();
     this.pressed = new Set();
     this.mouse = { x: VIEW_W / 2, y: VIEW_H / 2, down: false, rdown: false, pressed: false, rpressed: false, wheel: 0, active: false };
-    this.pads = [];
+    this.pads = []; // connected gamepads by slot; a slot is null while its gamepad is unplugged
+    this.padSlots = []; // the browser's index for the gamepad in each slot
     this.prevPadButtons = [];
 
     window.addEventListener('keydown', (e) => {
@@ -70,10 +71,22 @@ export class Input {
     return settings.keys[scheme][action].some((c) => this.pressed.has(c));
   }
 
+  // Each gamepad keeps its slot, so unplugging one never hands its player's survivor to the other.
+  // Its slot waits for it to come back, or goes to the next new gamepad.
   pollGamepads() {
-    const raw = navigator.getGamepads ? navigator.getGamepads() : [];
-    this.pads = [];
-    for (const p of raw) if (p && p.connected) this.pads.push(p);
+    const raw = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && p.connected);
+    const byIndex = new Map(raw.map((p) => [p.index, p]));
+    for (const { index } of raw) {
+      if (this.padSlots.includes(index)) continue;
+      const free = this.padSlots.findIndex((i) => !byIndex.has(i));
+      this.padSlots[free < 0 ? this.padSlots.length : free] = index;
+    }
+    this.pads = this.padSlots.map((i) => byIndex.get(i) || null);
+  }
+  // A new run: close the gaps left by gamepads that are gone.
+  resetPadSlots() {
+    this.padSlots = this.pads.filter(Boolean).map((p) => p.index);
+    this.pads = this.pads.filter(Boolean);
   }
   pad(i) {
     return this.pads[i] || null;
@@ -100,7 +113,7 @@ export class Input {
     this.pressed.clear();
     this.mouse.pressed = this.mouse.rpressed = false;
     this.mouse.wheel = 0;
-    for (const p of this.pads) this.prevPadButtons[p.index] = p.buttons.map((b) => b.pressed || b.value > 0.5);
+    for (const p of this.pads) if (p) this.prevPadButtons[p.index] = p.buttons.map((b) => b.pressed || b.value > 0.5);
   }
 }
 
@@ -317,7 +330,7 @@ function assistTarget(player, game, a) {
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a)));
     if (off > 0.35) continue;
     const score = off * 200 + d; // mostly angle, then distance
-    if (score < bs && game.map.los(player.x, player.y - 3, z.x, z.y - 4)) {
+    if (score < bs && game.map.clearShot(player.x, player.y - 3, z.x, z.y - 4)) {
       bs = score;
       best = z;
     }
@@ -330,7 +343,7 @@ function nearestTarget(player, game, range) {
   for (const z of game.zombies) {
     if (z.dead) continue;
     const d = dist2(player.x, player.y, z.x, z.y);
-    if (d < bd && game.map.los(player.x, player.y - 3, z.x, z.y - 4)) {
+    if (d < bd && game.map.clearShot(player.x, player.y - 3, z.x, z.y - 4)) {
       bd = d;
       best = z;
     }

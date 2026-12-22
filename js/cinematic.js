@@ -232,6 +232,7 @@ export class Cinematic {
   // ...then they shamble in on the fire.
   closeIn() {
     const target = { x: this.camp.x, y: this.camp.y, vx: 0, vy: 0, alive: true };
+    this.game.map.computeFlow([target]); // the way around whatever stands between them and the fire
     for (const z of this.ring) {
       z.baseSpeed = CREEP * (z.type === 'runner' ? 1.3 : 1);
       z.target = target;

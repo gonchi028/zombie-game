@@ -841,12 +841,13 @@ export class UI {
   pollGamepad(input, dt) {
     if (!this.current || !input.pads.length || this.locked) return;
     if (this.asleep && this.current === 'scr-title') {
-      if (input.pads.some((p, i) => p.buttons.some((_, b) => input.padHit(i, b)))) this.wake();
+      if (input.pads.some((p, i) => p?.buttons.some((_, b) => input.padHit(i, b)))) this.wake();
       return;
     }
     this.padNavCd -= dt;
     for (let i = 0; i < input.pads.length; i++) {
       const p = input.pad(i);
+      if (!p) continue;
       const y = p.axes[1] || 0, x = p.axes[0] || 0;
       const side = input.padDown(i, 15) || x > 0.6 ? 1 : input.padDown(i, 14) || x < -0.6 ? -1 : 0;
       const dir = input.padDown(i, 13) || y > 0.6 ? 1 : input.padDown(i, 12) || y < -0.6 ? -1 : side;

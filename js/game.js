@@ -27,6 +27,9 @@ const FIRST_DROP = 7; // the first one comes early so players learn about it
 const MAX_DROPS = 2; // fresh drops on the map at once (guns players drop don't count)
 const DROP_LIFE = 45;
 const DROP_REACH = 11;
+// Zombies are looked up by their feet but hit on the body. This is as far apart as those get (the
+// top of the biggest boss), plus a bullet's own size.
+const HIT_REACH = 28;
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
 const ACID_BLOOD = new Set(['spitter', 'bloater', 'brood', 'egg']); // zombies that bleed acid
 // Title screen power dips: times (s) at which the grid toggles off, on, off, on... Always ends lit.
@@ -75,6 +78,7 @@ export class Game {
     this.particles = new Particles(this.decals);
     this.grid = new SpatialGrid(this.map.pw, this.map.ph, 32);
     this._sepQ = [];
+    this._hitQ = [];
     this.cam = { x: this.map.spawn.x - VIEW_W / 2, y: this.map.spawn.y - VIEW_H / 2, shake: 0 };
     this.time = 0;
     this.hurtFlash = 0;
@@ -300,10 +304,11 @@ export class Game {
     this.flashes.push({ x, y, r, t: life, life, color });
   }
 
-  nearestPlayer(x, y) {
+  // `ok`: optionally, only consider players that pass this test.
+  nearestPlayer(x, y, ok = null) {
     let best = null, bd = Infinity;
     for (const p of this.players) {
-      if (!p.alive) continue;
+      if (!p.alive || (ok && !ok(p))) continue;
       const d = dist2(x, y, p.x, p.y);
       if (d < bd) {
         bd = d;
@@ -461,7 +466,7 @@ export class Game {
       if (d >= bd) continue;
       let da = Math.atan2(dy, dx) - a;
       da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > 0.6 || !this.map.los(x, y, z.x, z.y - z.bodyOff)) continue;
+      if (Math.abs(da) > 0.6 || !this.map.clearShot(x, y, z.x, z.y - z.bodyOff)) continue;
       bd = d;
       best = z;
     }
@@ -700,9 +705,14 @@ export class Game {
       this.shake(8);
       this.explode(z.x, z.y - 8, 50, 60, null, { visualOnly: true });
       this.ui.banner(boss.slain, `+${Math.round(z.def.score * (1 + wave * 0.1))}`, '#ffd24a');
-      // with no Broodmother left, her unhatched eggs burst
+      // with no Broodmother left, her unhatched eggs burst, and so do any still in the air
       if (z.type === 'brood' && !this.zombies.some((o) => o.type === 'brood' && !o.dead)) {
         for (const e of this.zombies) if (e.type === 'egg') this.killZombie(e, owner);
+        for (const s of this.enemyShots) {
+          if (s.kind !== 'egg' || s.dead) continue;
+          s.dead = true;
+          this.particles.gibs(s.x, s.y - s.z, 8, ACID);
+        }
       }
       this.spawnPickup('maxammo', z.x, z.y);
       this.spawnPickup('health', z.x + 8, z.y);
@@ -1075,7 +1085,7 @@ export class Game {
         }
         b.x = nx;
         b.y = ny;
-        for (const z of this.zombiesNear(b.x, b.y, 18)) {
+        for (const z of this.grid.query(b.x, b.y, HIT_REACH, this._hitQ)) {
           if (z.dead || b.hit.has(z.id)) continue;
           if (dist2(b.x, b.y, z.x, z.y - z.bodyOff) < (z.r + 2.5) ** 2) {
             this.bulletHit(b, z);
@@ -1133,6 +1143,7 @@ export class Game {
 
   updateEnemyShots(dt) {
     for (const s of this.enemyShots) {
+      if (s.dead) continue;
       s.vz -= G * dt;
       s.z += s.vz * dt;
       s.x += s.vx * dt;
@@ -1285,7 +1296,7 @@ export class Game {
       for (const z of this.zombiesNear(gx, gy, tu.range)) {
         if (z.dead) continue;
         const d = dist2(gx, gy, z.x, z.y - z.bodyOff);
-        if (d < bd && this.map.los(gx, gy, z.x, z.y - z.bodyOff)) {
+        if (d < bd && this.map.clearShot(gx, gy, z.x, z.y - z.bodyOff)) {
           bd = d;
           best = z;
         }
@@ -1384,9 +1395,9 @@ export class Game {
       const k = Math.exp(-6 * dt);
       pk.vx *= k;
       pk.vy *= k;
-      const p = this.nearestPlayer(pk.x, pk.y);
-      // a player whose flare slot is full leaves the flare on the ground
-      if (p && (pk.type !== 'flare' || p.flares < MAX_FLARES)) {
+      // a player whose flare slot is full leaves the flare for a teammate, or on the ground
+      const p = this.nearestPlayer(pk.x, pk.y, pk.type === 'flare' ? (o) => o.flares < MAX_FLARES : null);
+      if (p) {
         const dx = p.x - pk.x, dy = p.y - pk.y;
         const d = Math.hypot(dx, dy) || 1;
         if (pk.magnet || d < p.stats.pickupRadius * 1.8) {
@@ -1476,7 +1487,7 @@ export class Game {
   render() {
     const g = this.ctx;
     const map = this.map;
-    const sh = this.cam.shake;
+    const sh = this.state === 'paused' || this.state === 'upgrade' ? 0 : this.cam.shake; // the shake only fades while the game runs
     const cx = Math.round(clamp(this.cam.x + (sh ? rand(-sh, sh) : 0), 0, map.pw - VIEW_W));
     const cy = Math.round(clamp(this.cam.y + (sh ? rand(-sh, sh) : 0), 0, map.ph - VIEW_H));
     this.rcx = cx;

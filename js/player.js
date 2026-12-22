@@ -253,7 +253,7 @@ export class Player {
       const fi = this.frameIndex();
       game.particles.afterimage(this.x, this.y + 3, this.facing > 0 ? set.frames[fi] : set.flipped[fi], this.pose);
       if (this.stats.dashDmg > 0) {
-        for (const z of game.zombiesNear(this.x, this.y, 14)) {
+        for (const z of game.zombiesNear(this.x, this.y, 24)) {
           if (this.dashHit.has(z.id)) continue;
           if (dist2(this.x, this.y, z.x, z.y) < (z.r + this.r + 4) ** 2) {
             this.dashHit.add(z.id);
@@ -481,7 +481,7 @@ export class Player {
       for (let i = 0; i < n; i++) {
         const a = this.sawAngle + (i / n) * TAU;
         const sx = this.x + Math.cos(a) * 26, sy = this.y - 2 + Math.sin(a) * 20;
-        for (const z of game.zombiesNear(sx, sy, 12)) {
+        for (const z of game.zombiesNear(sx, sy, 30)) {
           if (z.sawCd > 0) continue;
           if (dist2(sx, sy, z.x, z.y - z.bodyOff) < (z.r + 5) ** 2) {
             z.sawCd = 0.28;
@@ -504,7 +504,7 @@ export class Player {
         for (const z of game.zombies) {
           if (z.dead) continue;
           const dd = dist2(d.x, d.y, z.x, z.y);
-          if (dd < bd && game.map.los(d.x, d.y + 10, z.x, z.y - 4)) {
+          if (dd < bd && game.map.clearShot(d.x, d.y, z.x, z.y - z.bodyOff)) {
             bd = dd;
             best = z;
           }
