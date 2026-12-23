@@ -270,9 +270,7 @@ export class Player {
       this.vx += (mx * speed - this.vx) * k;
       this.vy += (my * speed - this.vy) * k;
     }
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    game.map.resolveCircle(this);
+    game.map.moveCircle(this, this.vx * dt, this.vy * dt);
     const sp = Math.hypot(this.vx, this.vy);
     this.anim += dt * (sp > 8 ? 8 + sp * 0.04 : 0);
     if (sp <= 8) this.anim = 0;

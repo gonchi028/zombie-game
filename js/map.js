@@ -761,6 +761,31 @@ export class CityMap {
     return hit;
   }
 
+  // Move a circle by (dx, dy) without going through anything, and return true if it hit something. Done
+  // in small steps: on a slow device a dash covers more ground per frame than a wall is thick.
+  moveCircle(e, dx, dy) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
+    let hit = false;
+    for (let i = 0; i < steps; i++) {
+      e.x += dx / steps;
+      e.y += dy / steps;
+      if (this.resolveCircle(e)) hit = true;
+    }
+    return hit;
+  }
+
+  // Safety net for anything that still ends up inside a wall (shoved there by a boss, say): back to the
+  // last place it stood. From in there it could never be reached, and the wave would never end.
+  keepOut(e) {
+    if (!this.isSolidAt(e.x, e.y)) {
+      e.okX = e.x;
+      e.okY = e.y;
+    } else if (e.okX !== undefined) {
+      e.x = e.okX;
+      e.y = e.okY;
+    }
+  }
+
   // Does a bullet at (x, y) hit something solid?
   bulletBlocked(x, y) {
     return this.isSolidAt(x, y) || this.propAt(x, y, true);

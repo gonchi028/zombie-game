@@ -937,6 +937,7 @@ export class Game {
     this.rebuildGrid();
     this.separate();
     this.collidePlayers();
+    for (const p of this.players) this.map.keepOut(p);
     this.updateBullets(dt);
     this.updateEnemyShots(dt);
     this.updateThrowables(dt);
@@ -1005,7 +1006,8 @@ export class Game {
       }
     }
     for (const z of this.zombies) {
-      if (this.map.resolveCircle(z) && !z.target) z.wanderA = rand(0, TAU);
+      this.map.resolveCircle(z);
+      this.map.keepOut(z);
       if (!Number.isFinite(z.x + z.y)) z.dead = true; // never let a NaN poison the horde
     }
   }

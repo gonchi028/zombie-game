@@ -180,9 +180,7 @@ export class Zombie {
 
     if (this.stun > 0) {
       this.stun -= dt;
-      this.x += this.kx * dt;
-      this.y += this.ky * dt;
-      map.resolveCircle(this);
+      map.moveCircle(this, this.kx * dt, this.ky * dt);
       return;
     }
 
@@ -299,8 +297,8 @@ export class Zombie {
     const accel = Math.min(1, dt * 7);
     this.vx += (dirX * speed - this.vx) * accel;
     this.vy += (dirY * speed - this.vy) * accel;
-    this.x += (this.vx + this.kx) * dt;
-    this.y += (this.vy + this.ky) * dt;
+    const bumped = map.moveCircle(this, (this.vx + this.kx) * dt, (this.vy + this.ky) * dt);
+    if (bumped && !tgt) this.wanderA = rand(0, TAU); // shambling around the title screen: turn away from walls
     // the Broodmother keeps her eyes on you, even while she backs away
     if (Math.abs(this.vx) > 3 && !(this.type === 'brood' && this.hasLos)) this.facing = this.vx > 0 ? 1 : -1;
     const sp = Math.hypot(this.vx, this.vy);
@@ -363,8 +361,6 @@ export class Zombie {
         break;
       case 'charge': {
         const s = 175;
-        this.x += Math.cos(this.chargeDir) * s * dt;
-        this.y += Math.sin(this.chargeDir) * s * dt;
         this.anim += dt * 10;
         if (Math.random() < dt * 30) game.particles.smoke(this.x, this.y + 4, 1);
         for (const p of game.players) {
@@ -374,7 +370,7 @@ export class Zombie {
             p.vy += Math.sin(this.chargeDir) * 200;
           }
         }
-        const hitWall = game.map.resolveCircle(this);
+        const hitWall = game.map.moveCircle(this, Math.cos(this.chargeDir) * s * dt, Math.sin(this.chargeDir) * s * dt);
         if (hitWall) {
           this.state = 'stunned';
           this.stateT = 1.4;
