@@ -13,6 +13,7 @@ import { drawText } from './font.js';
 import { MotionTracker } from './tracker.js';
 import { recordRun } from './records.js';
 import { Cinematic } from './cinematic.js';
+import { Weather } from './weather.js';
 import { settings, shakeScale, actionKey } from './settings.js';
 import { clamp, dist, dist2, rand, chance, choice, TAU, pixCircle, pixEllipse, pixRing, storage, weightedPick, makeCanvas } from './utils.js';
 
@@ -79,6 +80,7 @@ export class Game {
     this.input = input;
     this.map = new CityMap(7);
     this.lighting = new Lighting();
+    this.weather = new Weather(this.map);
     this.decals = new Decals(this.map.pw, this.map.ph);
     this.particles = new Particles(this.decals);
     this.grid = new SpatialGrid(this.map.pw, this.map.ph, 32);
@@ -100,6 +102,7 @@ export class Game {
     this.lightsOut = 0; // blackout progress, 0..1
     this.gridDown = false; // title screen power dip
     this.fog = 0; // fog density, 0..1
+    this.weather.reset();
     this.players = [];
     this.cast = []; // survivors in the opening cinematic: drawn and lit, but nobody controls them
     this.cinematic = null;
@@ -945,6 +948,7 @@ export class Game {
     this.particles.update(dt);
     this.updateFlashes(dt);
     this.updateCamera(dt);
+    this.weather.update(dt, this);
     this.tracker.update(dt, this);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
   }
@@ -1525,6 +1529,8 @@ export class Game {
 
     g.drawImage(map.canvas, cx, cy, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
     g.drawImage(this.decals.canvas, cx, cy, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
+    const lit = this.cityLights(cx, cy);
+    this.weather.drawGround(g, cx, cy, [...lit, ...this.map.fires.map((f) => ({ x: f.x - cx, y: f.y - cy, color: '#ff7a2a', k: 0.8 }))]);
     this.drawPools(g, cx, cy);
     this.drawPickups(g, cx, cy);
     this.drawWeaponDrops(g, cx, cy);
@@ -1553,8 +1559,11 @@ export class Game {
     this.drawThrowables(g, cx, cy);
     this.particles.draw(g, cx, cy);
 
-    this.drawLighting(g, cx, cy);
+    this.weather.drawRain(g, cx, cy);
+
+    this.drawLighting(g, cx, cy, lit);
     if (this.fog > 0) this.drawFog(g, cx, cy);
+    this.weather.drawFlash(g);
     this.particles.drawAdditive(g, cx, cy);
     this.drawBullets(g, cx, cy);
     this.drawBolts(g, cx, cy);
@@ -1833,14 +1842,14 @@ export class Game {
     g.restore();
   }
 
-  drawLighting(g, cx, cy) {
-    const lights = [], glows = [], cones = [];
+  // The city's own lights near the screen, as they are this frame (flickering, dying in a blackout...):
+  // [{ x, y, r, intensity, color, alpha, k }], k being how lit it is from 0 to 1.
+  cityLights(cx, cy) {
+    const out = [];
     const t = this.time;
-    const inView = (x, y, m = 80) => x > -m && y > -m && x < VIEW_W + m && y < VIEW_H + m;
-
     for (const l of this.map.lights) {
       const x = l.x - cx, y = l.y - cy;
-      if (l.broken || !inView(x, y, l.r)) continue;
+      if (l.broken || x < -l.r || y < -l.r || x > VIEW_W + l.r || y > VIEW_H + l.r) continue;
       if (this.lightsOut > 0) {
         // each light has its own moment to die, and stutters just before it goes
         const h = ((l.x * 7 + l.y * 13) % 97) / 97;
@@ -1855,10 +1864,21 @@ export class Game {
         color = Math.floor(t * 3.5) % 2 ? l.alt : l.color;
         intensity *= 0.7 + 0.3 * Math.abs(Math.sin(t * 11));
       }
-      lights.push({ x, y, r: l.r, intensity });
+      const k = (l.flicker && l.off) || this.gridDown ? 0.1 : 1;
       // street lamps: a wide pool of warm sodium light
-      const glowAlpha = l.type === 'siren' ? 0.5 : 0.3;
-      glows.push({ x, y, r: l.r * (l.lamp ? 1.1 : 0.9), color: l.lamp ? LAMP : color, alpha: glowAlpha * ((l.flicker && l.off) || this.gridDown ? 0.1 : 1) });
+      out.push({ x, y, r: l.r, intensity, color: l.lamp ? LAMP : color, alpha: (l.type === 'siren' ? 0.5 : 0.3) * k, k, wide: l.lamp, indoors: l.indoors ??= this.map.isIndoors(l.x, l.y) });
+    }
+    return out;
+  }
+
+  drawLighting(g, cx, cy, lit) {
+    const lights = [], glows = [], cones = [];
+    const t = this.time;
+    const inView = (x, y, m = 80) => x > -m && y > -m && x < VIEW_W + m && y < VIEW_H + m;
+
+    for (const l of lit) {
+      lights.push(l);
+      glows.push({ x: l.x, y: l.y, r: l.r * (l.wide ? 1.1 : 0.9), color: l.color, alpha: l.alpha });
     }
     for (const f of this.map.fires) {
       const x = f.x - cx, y = f.y - cy;
@@ -1939,7 +1959,8 @@ export class Game {
       lights.push({ x, y, r: 16, intensity: 0.55 });
       glows.push({ x, y: y - 3, r: 12, color: col, alpha: 0.3 + 0.1 * Math.sin(t * 6) });
     }
-    this.lighting.render(g, AMBIENT_DARK + this.lightsOut * 0.12, lights, cones, glows);
+    // lightning lifts the dark off the whole street for a moment
+    this.lighting.render(g, (AMBIENT_DARK + this.lightsOut * 0.12) * (1 - this.weather.flash * 0.7), lights, cones, glows);
   }
 
   drawWorldUI(g, cx, cy) {

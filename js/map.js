@@ -235,7 +235,15 @@ export class CityMap {
   // Which footstep sound (audio.js) the ground at (x, y) makes.
   stepSound(px, py) {
     const t = this.tileAt(Math.floor(px / S), Math.floor(py / S));
-    return t === T.GRASS ? 'stepgrass' : t === T.WOOD || t === T.CHECKER ? 'stepwood' : 'step';
+    return t === T.GRASS ? 'stepgrass' : this.isIndoors(px, py) ? 'stepwood' : 'step';
+  }
+  isIndoors(px, py) {
+    const t = this.tileAt(Math.floor(px / S), Math.floor(py / S));
+    return t === T.WOOD || t === T.CHECKER;
+  }
+  // Can puddles form on tile i? (Not indoors, and grass soaks it up.)
+  holdsWater(i) {
+    return [T.ASPHALT, T.SIDEWALK, T.LOT, T.PATH].includes(this.tiles[i]);
   }
 
   // ---------------------------------------------------------------- props

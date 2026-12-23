@@ -300,6 +300,14 @@ export class UI {
       settings.flash = !settings.flash;
       saveSettings();
     });
+    row('RAIN', settings.rain ? 'ON' : 'OFF', () => {
+      settings.rain = !settings.rain;
+      saveSettings();
+    });
+    row('LIGHTNING FLASH', settings.lightning ? 'ON' : 'OFF', () => {
+      settings.lightning = !settings.lightning;
+      saveSettings();
+    });
     row('FULLSCREEN', this.fullscreenOn ? 'ON' : 'OFF', () => this.h.fullscreen(), 'fs-only');
     row('AUTO-FIRE', this.autoFireOn === false ? 'OFF' : 'ON', () => this.h.autofire(), 'touch-only');
     const keys = row('KEYBOARD CONTROLS', '›', () => this.showKeys(), 'kbd-only link');

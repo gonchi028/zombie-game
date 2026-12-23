@@ -46,7 +46,7 @@ function gradientSprite(stops) {
   return c;
 }
 const glowSprites = new Map();
-function glowSprite(color) {
+export function glowSprite(color) {
   let c = glowSprites.get(color);
   if (!c) glowSprites.set(color, (c = gradientSprite([[0, rgba(color, 1)], [1, rgba(color, 0)]])));
   return c;

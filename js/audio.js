@@ -261,6 +261,13 @@ export class Sfx {
         this._tone(t, 1.3, 0.05, 'sawtooth', 96, 71, 0.4);
         this._tone(t + 0.9, 0.9, 0.04, 'sawtooth', 118, 84, 0.3);
         break;
+      case 'thunder': // a crack, then a long roll that comes and goes
+        this._noise(t, 0.5, 0.9, 'lowpass', 1400, 0.6, 180);
+        for (const [at, v] of [[0.12, 0.8], [0.55, 0.6], [1.1, 0.7], [1.8, 0.4]]) {
+          this._noise(t + at + r() * 0.15, 0.95, v, 'lowpass', 260 + r() * 120, 0.8, 60);
+        }
+        this._tone(t, 1.6, 0.35, 'sine', 62, 30, 0.03);
+        break;
       case 'farshots': { // someone else is still out there
         this._far(700);
         let at = 0;

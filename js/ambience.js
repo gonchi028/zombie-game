@@ -1,9 +1,10 @@
-// The city at night, under everything else: wind that swells and dies down, and now and then something
+// The city at night, under everything else: rain, wind that swells and dies down, and now and then something
 // far away (a siren, a howl, someone else's gunfire). Only while a run is going. It plays through the
 // sound effects volume, so the SOUND setting and mute cover it too.
 import { choice, rand } from './utils.js';
 
 const WIND = 0.1; // loudest the wind gets on a normal wave
+const RAIN = 0.03; // and the rain
 const FAR_EVERY = [14, 32]; // seconds between distant sounds
 
 export class Ambience {
@@ -11,6 +12,8 @@ export class Ambience {
     this.sfx = sfx;
     this.ctx = null;
     this.level = 0;
+    this.rainLevel = 0;
+    this.roof = false; // are you under one? The rain sounds dull from inside
     this.farT = rand(6, 12);
   }
 
@@ -49,6 +52,16 @@ export class Ambience {
       }
       lfo.start();
     }
+    // the same noise, higher up, for the rain
+    const patter = ctx.createBiquadFilter();
+    patter.type = 'highpass';
+    patter.frequency.value = 900;
+    this.roofFilter = ctx.createBiquadFilter();
+    this.roofFilter.type = 'lowpass';
+    this.roofFilter.frequency.value = 7000;
+    this.rainOut = ctx.createGain();
+    this.rainOut.gain.value = 0;
+    src.connect(patter).connect(this.roofFilter).connect(this.rainOut).connect(this.sfx.fx);
     src.start();
   }
 
@@ -61,6 +74,14 @@ export class Ambience {
     if (playing) level = special === 'fog' || special === 'blackout' ? 1.6 : 1; // the city holds its breath
     else if (game.state === 'upgrade') level = 0.5;
     this.setLevel(level);
+    // in steps, so the volume isn't rescheduled every single frame
+    this.setRain(playing || game.state === 'upgrade' ? Math.round(game.weather.amount * 10) / 10 * (playing ? 1 : 0.4) : 0);
+    const p = game.players.find((o) => o.alive);
+    const roof = !!p && game.map.isIndoors(p.x, p.y);
+    if (roof !== this.roof) {
+      this.roof = roof;
+      this.roofFilter.frequency.setTargetAtTime(roof ? 1500 : 7000, this.ctx.currentTime, 0.15);
+    }
 
     if (game.state !== 'playing') return;
     this.farT -= dt;
@@ -77,8 +98,15 @@ export class Ambience {
     this.out.gain.setTargetAtTime(WIND * level, this.ctx.currentTime, level ? 1.2 : 0.25);
   }
 
+  setRain(level) {
+    if (level === this.rainLevel || !this.rainOut) return;
+    this.rainLevel = level;
+    this.rainOut.gain.setTargetAtTime(RAIN * level, this.ctx.currentTime, 0.4);
+  }
+
   // The tab went to the background: no more frames will come to fade it, so do it now.
   hush() {
     this.setLevel(0);
+    this.setRain(0);
   }
 }

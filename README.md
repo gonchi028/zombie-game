@@ -60,6 +60,8 @@ no dependencies. Open it in a browser and play.
 - **Night-time lighting.** Flashlights that throw shadows behind walls, cars and trees, warm street
   lamps in a cold blue night, flickering neon, police sirens, burning barrels and glowing zombie eyes.
   Blood and corpses stay where they fall.
+- **Rainy waves.** Puddles that mirror the lamps, neon and sirens, and lightning that shows the whole horde
+  for a moment. It changes the mood, not the difficulty.
 - **An adaptive soundtrack.** Eerie ambience on the title screen, a driving track during waves that
   builds as the horde closes in, a heavier theme when the boss shows up, and a calm theme between
   waves. All of it is synthesized live.
@@ -74,8 +76,8 @@ no dependencies. Open it in a browser and play.
   to the Home Screen, where it opens fullscreen and in landscape like an app.
 - **Plays offline.** After your first visit the whole game is cached, so it runs with no connection,
   from the browser or the Home Screen.
-- **Settings** for sound and music volume, screen shake (full, low or off), the red hurt flash,
-  fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
+- **Settings** for sound and music volume, screen shake (full, low or off), the red hurt flash, rain,
+  lightning, fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
   your keyboard layout, so on AZERTY the default keys show as Z Q S D.
 - **Know what hit you.** A red marker points at whatever just hurt you, even in the fog or the dark.
   The game-over screen says what killed you and shows each survivor's build.
@@ -301,7 +303,7 @@ the mouse buttons, wheel and `1` `2` keep their jobs.
 
 `M` mutes everything and `N` turns the music on or off. Both are remembered between visits, along
 with everything on the **Settings** screen (title menu or pause menu): sound and music volume,
-screen shake, the hurt flash, fullscreen and auto-fire. On the upgrade screen, press `1` `2` `3` to
+screen shake, the hurt flash, rain, lightning, fullscreen and auto-fire. On the upgrade screen, press `1` `2` `3` to
 pick a card and `R` to reroll. Menus work with the mouse, the arrow keys, a gamepad's D-pad or a
 tap; on the Settings screen, left and right change the setting.
 
@@ -375,16 +377,17 @@ js/
   sprites.js        all pixel art as palette strings, baked to canvases at boot
   anim.js           procedural animation: springs, poses, easing
   lighting.js       darkness overlay, raycast flashlight cones, additive glows
+  weather.js        rain, puddles and their reflections, lightning
   particles.js      particles and permanent decals: blood, corpses, ragdolls, scorch marks
   tracker.js        motion tracker radar (Motion Tracker and Deep Scan upgrades)
   audio.js          procedural Web Audio sound effects
-  ambience.js       wind and distant city sounds under a run
+  ambience.js       rain, wind and distant city sounds under a run
   music.js          procedural adaptive soundtrack: step sequencer, synth instruments, moods
   input.js          keyboard, mouse, gamepad and touch input, plus per-player controllers
   touch.js          on-screen sticks and buttons for phones and tablets
   fullscreen.js     fullscreen toggle (with the prefixed API older iPads need)
   ui.js             menus, upgrade cards, HUD, weapon rack, settings and key binding screens
-  settings.js       volumes, screen shake, hurt flash and key bindings, saved in the browser
+  settings.js       volumes, screen shake, hurt flash, rain, lightning and key bindings, saved in the browser
   records.js        lifetime records saved after every game over (shown on the Records screen)
   guide.js          the How to Play screen, built from the game's own data and sprites
   dom.js            small DOM helpers shared by the menus and the guide

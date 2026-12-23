@@ -18,7 +18,7 @@ const canvas = document.getElementById('game');
 // ------------------------------------------------------------------ settings (remembered per browser)
 const opts = {
   char: 'red', level: 1, special: null, count: 1, offscreen: false,
-  god: true, infinite: true, speed: 1, frozen: false, lights: false, boxes: true, open: true,
+  god: true, infinite: true, speed: 1, frozen: false, lights: false, rain: false, boxes: true, open: true,
   ...storage.get('ll_dev', {}),
 };
 const save = () => storage.set('ll_dev', opts);
@@ -367,6 +367,9 @@ choiceRow(world, [[0.25, '¼×'], [0.5, '½×'], [1, '1×'], [2, '2×']], (v) =>
 const tg = row(world);
 toggle(tg, 'frozen', 'FREEZE AI');
 toggle(tg, 'lights', 'LIGHTS UP');
+const setRain = () => (game.weather.forced = opts.rain);
+toggle(tg, 'rain', 'RAIN', setRain);
+setRain();
 toggle(tg, 'boxes', 'HITBOXES');
 choiceRow(world, [[null, 'NORMAL'], ...Object.entries(SPECIALS).map(([id, s]) => [id, s.name.split(' ').pop()])], (id) => opts.special === id, (id) => {
   opts.special = id;

@@ -114,6 +114,7 @@ export class WaveManager {
       speed: Math.min(1.35, 1 + (n - 1) * 0.025),
       dmg: 1 + (n - 1) * 0.06,
     };
+    this.game.weather.nextWave(n, this.special, this.isBossWave);
   }
 
   update(dt) {
