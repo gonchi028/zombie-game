@@ -2,6 +2,8 @@
 import { VIEW_W, VIEW_H } from './config.js';
 import { makeCanvas } from './utils.js';
 
+const NIGHT = '5,10,30'; // the color of the dark: a cold blue, so the lamps look warm next to it
+
 const rgbCache = new Map();
 export function rgba(hex, a) {
   let rgb = rgbCache.get(hex);
@@ -13,15 +15,16 @@ export function rgba(hex, a) {
   return `rgba(${rgb},${a})`;
 }
 
-// Cast rays across a cone, stopping at walls. Returns screen-space polygons (outer soft + inner hard).
+// Cast rays across a cone, stopping at walls and behind tall props. Returns screen-space polygons (outer soft + inner hard).
 export function buildCone(map, x, y, ang, spread, range, camX, camY) {
-  const RAYS = 36;
+  const RAYS = 90; // close enough together for clean shadow edges
   const soft = spread * 1.4;
   const outer = [x - camX, y - camY];
   const inner = [x - camX, y - camY];
+  const tall = map.tallNear(x, y, range);
   for (let i = 0; i <= RAYS; i++) {
     const a = ang - soft + (i / RAYS) * soft * 2;
-    const len = map.rayLength(x, y, a, range) + 6;
+    const len = map.rayLength(x, y, a, range, tall);
     const px = x + Math.cos(a) * len - camX;
     const py = y + Math.sin(a) * len - camY;
     outer.push(px, py);
@@ -83,7 +86,7 @@ export class Lighting {
     const g = this.ctx;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, VIEW_W, VIEW_H);
-    g.fillStyle = `rgba(5,7,16,${darkness})`;
+    g.fillStyle = `rgba(${NIGHT},${darkness})`;
     g.fillRect(0, 0, VIEW_W, VIEW_H);
     g.globalCompositeOperation = 'destination-out';
 
@@ -114,8 +117,8 @@ export class Lighting {
     target.globalCompositeOperation = 'lighter';
     for (const c of cones) {
       const grd = target.createRadialGradient(c.sx, c.sy, 2, c.sx, c.sy, c.range);
-      grd.addColorStop(0, 'rgba(255,236,190,0.13)');
-      grd.addColorStop(1, 'rgba(255,236,190,0)');
+      grd.addColorStop(0, 'rgba(236,238,235,0.12)');
+      grd.addColorStop(1, 'rgba(236,238,235,0)');
       target.fillStyle = grd;
       fillPoly(target, c.inner);
     }

@@ -57,8 +57,9 @@ no dependencies. Open it in a browser and play.
 - **33 upgrade cards** to build your run, color-coded by what they boost: stat powerups,
   trade-off modifiers and build-defining epics like orbiting buzzsaws and combat drones.
 - **Road flares** turn up when you're swarmed. Throw one and nearby zombies chase it instead of you.
-- **Night-time lighting.** Flashlight cones blocked by walls, street lamps, flickering neon,
-  police sirens, burning barrels and glowing zombie eyes. Blood and corpses stay where they fall.
+- **Night-time lighting.** Flashlights that throw shadows behind walls, cars and trees, warm street
+  lamps in a cold blue night, flickering neon, police sirens, burning barrels and glowing zombie eyes.
+  Blood and corpses stay where they fall.
 - **An adaptive soundtrack.** Eerie ambience on the title screen, a driving track during waves that
   builds as the horde closes in, a heavier theme when the boss shows up, and a calm theme between
   waves. All of it is synthesized live.

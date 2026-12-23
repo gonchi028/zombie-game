@@ -31,6 +31,8 @@ const DROP_REACH = 11;
 // top of the biggest boss), plus a bullet's own size.
 const HIT_REACH = 28;
 const ACID_FLAT = 0.6; // acid pools are ovals: this tall for their width, both drawn and to stand in
+const LAMP = '#ff9a3c'; // the glow of a street lamp
+const BOSS_RIM = { boss: '#ff6a4a', brood: '#a8e04a' };
 const LOW_HP = 0.3; // below this share of health, you hear your heartbeat
 const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
@@ -1572,24 +1574,38 @@ export class Game {
   // A thin outline around each survivor, over the horde and the darkness, so you never lose yourself in
   // a crowd. Faint when nobody's near, bright when they're all over you.
   drawOutlines(g, cx, cy) {
-    const { maskBuf, maskCtx: m, outlineBuf, outlineCtx: o } = this;
-    const S = OUTLINE_SIZE, half = S / 2;
+    const half = OUTLINE_SIZE / 2;
+    // bosses get a dim one in their own color, like light catching their edges
+    for (const z of this.zombies) {
+      if (z.def.boss) this.outline(g, z.x - cx, z.y - cy, BOSS_RIM[z.type], 0.4, (m) => z.draw(m, z.x - half, z.y - half));
+    }
     for (const p of this.players) {
       if (p.state === 'dead') continue;
-      m.clearRect(0, 0, S, S);
-      p.drawBody(m, half, half);
-      o.globalCompositeOperation = 'source-over';
-      o.clearRect(0, 0, S, S);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) o.drawImage(maskBuf, dx, dy);
-      o.globalCompositeOperation = 'source-in';
-      o.fillStyle = this.players.length > 1 ? PLAYER_COLORS[p.index] : '#fff3d0';
-      o.fillRect(0, 0, S, S);
-      o.globalCompositeOperation = 'destination-out';
-      o.drawImage(maskBuf, 0, 0);
-      g.globalAlpha = clamp(0.3 + p.crowd * 0.15, 0, 0.95);
-      g.drawImage(outlineBuf, Math.round(p.x - cx) - half, Math.round(p.y - cy) - half);
-      g.globalAlpha = 1;
+      const color = this.players.length > 1 ? PLAYER_COLORS[p.index] : '#fff3d0';
+      this.outline(g, p.x - cx, p.y - cy, color, clamp(0.3 + p.crowd * 0.15, 0, 0.95), (m) => p.drawBody(m, half, half));
     }
+  }
+
+  // One-pixel outline of whatever `draw` paints in the middle of a scratch canvas, put at (x, y).
+  outline(g, x, y, color, alpha, draw) {
+    const S = OUTLINE_SIZE, half = S / 2;
+    x = Math.round(x);
+    y = Math.round(y);
+    if (x < -half || y < -half || x > VIEW_W + half || y > VIEW_H + half) return;
+    const { maskBuf, maskCtx: m, outlineBuf, outlineCtx: o } = this;
+    m.clearRect(0, 0, S, S);
+    draw(m);
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(0, 0, S, S);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) o.drawImage(maskBuf, dx, dy);
+    o.globalCompositeOperation = 'source-in';
+    o.fillStyle = color;
+    o.fillRect(0, 0, S, S);
+    o.globalCompositeOperation = 'destination-out';
+    o.drawImage(maskBuf, 0, 0);
+    g.globalAlpha = alpha;
+    g.drawImage(outlineBuf, x - half, y - half);
+    g.globalAlpha = 1;
   }
 
   drawPools(g, cx, cy) {
@@ -1840,8 +1856,9 @@ export class Game {
         intensity *= 0.7 + 0.3 * Math.abs(Math.sin(t * 11));
       }
       lights.push({ x, y, r: l.r, intensity });
-      const glowAlpha = l.type === 'siren' ? 0.5 : l.lamp ? 0.13 : 0.3;
-      glows.push({ x, y, r: l.r * 0.9, color, alpha: glowAlpha * ((l.flicker && l.off) || this.gridDown ? 0.1 : 1) });
+      // street lamps: a wide pool of warm sodium light
+      const glowAlpha = l.type === 'siren' ? 0.5 : 0.3;
+      glows.push({ x, y, r: l.r * (l.lamp ? 1.1 : 0.9), color: l.lamp ? LAMP : color, alpha: glowAlpha * ((l.flicker && l.off) || this.gridDown ? 0.1 : 1) });
     }
     for (const f of this.map.fires) {
       const x = f.x - cx, y = f.y - cy;
@@ -1878,6 +1895,8 @@ export class Game {
       } else glows.push({ x, y, r: pool.r * 1.4, color: '#8aff4a', alpha: 0.18 * k });
     }
     for (const z of this.zombies) {
+      // bosses never disappear in the dark
+      if (z.def.boss) lights.push({ x: z.x - cx, y: z.y - z.bodyOff - cy, r: 38, intensity: 0.5 });
       if (z.burn > 0) {
         const x = z.x - cx, y = z.y - z.bodyOff - cy;
         lights.push({ x, y, r: 24, intensity: 0.5 });
