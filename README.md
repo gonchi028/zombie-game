@@ -310,10 +310,11 @@ tap; on the Settings screen, left and right change the setting.
 The touch controls show up when you touch the screen, and go away when you move a mouse. They cover
 the whole screen, including the black bars at the sides of wide phones. The move and aim sticks
 appear wherever your thumbs land and stay there until you lift. The aim stick has a
-little aim assist: it locks on to a zombie within about 20° of where you point.
+little aim assist: it locks on to a zombie within about 13° of where you point.
 
-With your thumb off the aim stick, you face the nearest zombie in sight and **auto-fire** at it once
-it's in range, so your right thumb is free for the buttons. Turn auto-fire off in Settings if
+With your thumb off the aim stick, you turn to zombies that get close and **auto-fire** at them, so your
+right thumb is free for the buttons. It's slower and sloppier than aiming yourself, and only covers what's
+near you, so use the stick when it matters. Turn auto-fire off in Settings if
 you'd rather only shoot with the aim stick. Grenades, Molotovs and flares land on the zombie you're
 aiming at; Ivy's turret always lands next to her. In co-op on a tablet, player 2 uses a gamepad.
 

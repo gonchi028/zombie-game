@@ -95,7 +95,7 @@ const OTHER_CONTROLS = [
     rows: [
       [['LEFT SIDE'], 'drag to move'],
       [['RIGHT SIDE'], 'drag to aim, push further to shoot'],
-      ['Thumb off the right side: you face the nearest zombie and shoot it (AUTO-FIRE, in Settings).'],
+      ['Thumb off the right side: you shoot at zombies that get close, but aiming yourself hits harder (AUTO-FIRE, in Settings).'],
       ['Buttons by your right thumb: dash, ability, reload (TAKE when a gun is in reach), swap gun and road flare. Throws land on your target.'],
       [['II'], 'pause'],
     ],

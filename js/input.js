@@ -1,6 +1,6 @@
 // Keyboard, mouse and gamepad state, plus per-player "controllers" that turn raw input into intents.
 import { VIEW_W, VIEW_H } from './config.js';
-import { dist2 } from './utils.js';
+import { angleDiff, clamp, dist2 } from './utils.js';
 import { settings, boundTo } from './settings.js';
 
 const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash', 'Quote']);
@@ -229,15 +229,27 @@ export class GamepadController {
 
 // Phones and tablets: the on-screen sticks and buttons from touch.js. The aim stick also fires, with
 // a little aim assist since thumbs are less precise than a mouse. With the thumb off the aim stick, you
-// face the nearest zombie in sight and (with auto-fire on) shoot it, so the right thumb is free for
-// the buttons. Throws land on whatever you're aiming at.
-const AUTO_RANGE = 200; // how far (game px) auto-aim and auto-fire look for zombies
+// turn to a nearby zombie and (with auto-fire on) shoot it, so the right thumb is free for the buttons.
+// That's a safety net, not a replacement for aiming: it only covers what's close, takes a moment to
+// react and turn, and isn't very accurate. Throws land on whatever you're aiming at.
+const AUTO = {
+  range: 100, // how far (game px) it looks for zombies
+  react: 0.35, // seconds before it starts shooting at a new target
+  turn: 4, // how fast it turns, radians per second
+  wobble: 0.24, // how far off (radians) the aim drifts to either side
+  burst: [0.6, 0.35], // it shoots for this long, then holds off for this long
+  switch: 0.6, // it stays on its target until another zombie is this much closer
+};
+const ASSIST = { cone: 0.22, range: 200 }; // the aim stick locks on within about 13 degrees
 
 export class TouchController {
   constructor(touch) {
     this.touch = touch;
     this.label = 'TOUCH';
     this.lastAim = 0;
+    this.target = null; // the zombie auto-aim is on...
+    this.onTarget = 0; // ...for how many seconds
+    this.time = 0;
   }
   // Only real touches count as using this device. Auto-aim and auto-fire run on their own, so they must
   // not pull the player away from a keyboard or gamepad.
@@ -269,12 +281,10 @@ export class TouchController {
       }
       o.fire = m > 0.4;
     } else {
-      const z = nearestTarget(player, game, AUTO_RANGE);
-      if (z) {
-        aimAt(z);
-        o.fire = t.autoFire && o.aimDist <= player.weapon.def.range;
-      } else if (o.mx || o.my) this.lastAim = Math.atan2(o.my, o.mx);
+      this.autoAim(player, game, o);
     }
+    if (m > 0.15) this.target = null; // let go of the stick and it has to find a target again
+    this.time = game.time;
     o.aim = this.lastAim;
     o.dash = t.hit('dash');
     o.ability = t.hit('ability');
@@ -285,6 +295,35 @@ export class TouchController {
     // ...except the sentry turret, which belongs next to you, not in the middle of the horde
     if (o.ability && player.char.ability === 'turret') o.aimDist = 60;
     return o;
+  }
+
+  autoAim(player, game, o) {
+    const dt = clamp(game.time - this.time, 0, 0.05);
+    const near = nearestTarget(player, game, AUTO.range);
+    const cur = this.target;
+    const dist = (z) => Math.hypot(z.x - player.x, z.y - player.y);
+    const keep = cur && !cur.dead && near && dist(cur) < AUTO.range && dist(near) > dist(cur) * AUTO.switch
+      && game.map.clearShot(player.x, player.y - 3, cur.x, cur.y - 4);
+    if (!keep) {
+      this.target = near;
+      this.onTarget = 0;
+    }
+    const z = this.target;
+    if (!z) {
+      if (o.mx || o.my) this.lastAim = Math.atan2(o.my, o.mx);
+      return;
+    }
+    this.onTarget += dt;
+    o.aimDist = dist(z);
+    // two slow waves that never line up, so the aim wanders instead of shaking
+    const drift = (Math.sin(game.time * 2.3) * 0.6 + Math.sin(game.time * 5.1 + 1) * 0.4) * AUTO.wobble;
+    const off = angleDiff(this.lastAim, Math.atan2(z.y - 4 - (player.y - 3), z.x - player.x) + drift);
+    this.lastAim += clamp(off, -AUTO.turn * dt, AUTO.turn * dt);
+    const [on, rest] = AUTO.burst;
+    const def = player.weapon.def;
+    // (a gun that has to spin up would never get going in bursts)
+    const bursting = def.spinup || (this.onTarget - AUTO.react) % (on + rest) < on;
+    o.fire = this.touch.autoFire && this.onTarget > AUTO.react && bursting && Math.abs(off) < 0.35 && o.aimDist <= def.range;
   }
 }
 
@@ -319,16 +358,16 @@ export class HybridController {
   }
 }
 
-// The zombie closest to where the aim stick points (within ~20°), if there's a clear shot at it.
+// The zombie closest to where the aim stick points (see ASSIST), if there's a clear shot at it.
 function assistTarget(player, game, a) {
   let best = null, bs = Infinity;
   for (const z of game.zombies) {
     if (z.dead) continue;
     const dx = z.x - player.x, dy = z.y - player.y;
     const d = Math.hypot(dx, dy);
-    if (d > 230) continue;
+    if (d > ASSIST.range) continue;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a)));
-    if (off > 0.35) continue;
+    if (off > ASSIST.cone) continue;
     const score = off * 200 + d; // mostly angle, then distance
     if (score < bs && game.map.clearShot(player.x, player.y - 3, z.x, z.y - 4)) {
       bs = score;
