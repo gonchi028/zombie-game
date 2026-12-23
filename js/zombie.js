@@ -32,6 +32,16 @@ const MOTION = {
   egg: { bob: 0, sway: 0, lean: 0, step: 0, jelly: 0.06 },
 };
 
+// How much bodies vary: narrowest, widest, shortest, tallest.
+const BUILD = {
+  walker: [0.9, 1.12, 0.88, 1.13],
+  runner: [0.88, 1.02, 0.92, 1.13],
+  spitter: [0.9, 1.06, 0.9, 1.12],
+  brute: [1, 1.13, 0.95, 1.13],
+  bloater: [0.95, 1.19, 0.94, 1.07],
+  dog: [0.9, 1.19, 0.9, 1.13],
+};
+
 // The Broodmother keeps her distance and shells you. All times in seconds, distances in pixels.
 const BROOD = {
   keepAway: 80, // backs off from anyone closer than this
@@ -68,6 +78,9 @@ export class Zombie {
     this.mass = d.mass;
     this.knockResist = d.knockResist || 0;
     this.sprites = choice(SPR[type]);
+    // no two the same size. Only for looks: everyone of a type is just as easy to hit
+    const [thin, wide, short, tall] = BUILD[type] || [1, 1, 1, 1];
+    this.build = { x: rand(thin, wide), y: rand(short, tall) };
     this.anim = rand(0, 4);
     this.facing = Math.random() < 0.5 ? 1 : -1;
     this.flash = 0;
@@ -664,8 +677,8 @@ export class Zombie {
       sx *= 1 + (1 - k) * 0.6;
     }
 
-    P.sx = sx;
-    P.sy = sy;
+    P.sx = sx * this.build.x;
+    P.sy = sy * this.build.y;
     P.rot = rot;
     P.ox = ox;
     P.oy = oy;

@@ -69,6 +69,8 @@ no dependencies. Open it in a browser and play.
   loaded, and footsteps change on wood and grass. Underneath, wind and the odd distant siren or howl.
 - **Juicy animation.** Characters squash, stretch, lean and bob. Zombies flinch from hits and
   ragdoll across the street when they die.
+- **A horde of somebodies.** Dozens of looks, from office workers, nurses and police to butchers and punks,
+  in different sizes, with torn-off arms and open ribs. Eye color still tells you what's coming.
 - **Hits that land.** Big kills freeze the action for a split second, explosions throw debris and leave smoke
   drifting in the light, and bosses stagger and burst, lighting up the whole street. Phones that can, vibrate.
 - **Solo or local co-op**, with revives. Keyboard + mouse, arrow keys with auto-aim, or gamepads.
@@ -378,7 +380,8 @@ js/
   waves.js          wave composition, scaling and spawn placement
   upgrades.js       upgrade card pool, categories, rarities and roll logic
   data.js           weapons, survivors and zombie base stats  ← start here to tune balance
-  sprites.js        all pixel art as palette strings, baked to canvases at boot
+  sprites.js        pixel art as palette strings, baked to canvases at boot
+  zombieart.js      what the common zombies look like: heads, bodies and colors to mix
   anim.js           procedural animation: springs, poses, easing
   lighting.js       darkness overlay, raycast flashlight cones, additive glows
   weather.js        rain, puddles and their reflections, lightning
@@ -420,7 +423,7 @@ js/
   abilities that set something up where they land, like the med station and turret, go through
   `deploy()`.
 - **New zombie or boss.** Add an entry to `ZOMBIES` in `js/data.js` (a `boss` block makes it a boss:
-  HUD bar, banners, immune to flares), its art to `SPR` in `js/sprites.js`, and its eyes, motion
+  HUD bar, banners, immune to flares), its art to `LOOKS` in `js/zombieart.js`, and its eyes, motion
   and behavior in `js/zombie.js`. Try it in the [sandbox](#sandbox) before adding it to a wave in
   `js/waves.js`; it shows up in the sandbox's spawn list on its own.
 - **New upgrade.** Add an entry to `UPGRADES` in `js/upgrades.js` with an `apply(player)` function,

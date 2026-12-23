@@ -1,5 +1,7 @@
-// All pixel art lives here, authored as palette-indexed strings and baked into canvases at boot.
+// Pixel art, authored as palette-indexed strings and baked into canvases at boot. The common zombies are
+// drawn in zombieart.js.
 import { makeCanvas } from './utils.js';
+import { LOOKS } from './zombieart.js';
 
 const O = '#120e14'; // universal outline
 
@@ -120,19 +122,6 @@ const HEAD_IVY = [
 ];
 const BODY_IVY = ['..oOOOOOOo..', '.oOwwwwwwOo.', '.oSOOOOOOSo.', '..oPPPPPPo..'];
 
-const HEAD_ZOMBIE = [
-  '...oooooo...',
-  '..oSHSSHSo..',
-  '.oSSSsSSSSo.',
-  '.oSSSSSSsSo.',
-  '.oSEESSEESo.',
-  '.oSSSSSSSSo.',
-  '.oSSmmmmSSo.',
-  '.osSSSSSSso.',
-  '..oossssoo..',
-];
-const BODY_ZOMBIE = ['..oBBBBBooo.', '.oBBrBBBSSSo', '.obBBBBBSSo.', '..oPPPPPoo..'];
-
 const PAL_RED = {
   o: O, T: '#58652f', V: '#353e1c', H: '#c43b2b', S: '#f3c29c', s: '#d99a78', E: '#1b1b26',
   B: '#3f5a33', b: '#2c4125', P: '#2b2f3b', F: '#191517',
@@ -154,61 +143,6 @@ const PAL_IVY = {
 function humanoid(head, body, pal) {
   return LEGS.map((legs) => buildSprite([...head, ...body, ...legs], pal));
 }
-
-// ---------------------------------------------------------------- big zombies (16 x 20)
-
-const BRUTE_TOP = [
-  '.....oooooo.....',
-  '....oSSSSSSo....',
-  '...oSSSSSSSSo...',
-  '...oSEESSEESo...',
-  '...oSSSSSSSSo...',
-  '...oSSmmmmSSo...',
-  '..ooosSSSSsooo..',
-  '.oSSoBBBBBBoSSo.',
-  'oSSSBBBBBBBBSSSo',
-  'oSSBBBBBBBBBBSSo',
-  'oSSBBBBsSBBBBSSo',
-  'oSSBBBsSSsBBBSSo',
-  'oSSBBBBsSBBBBSSo',
-  'oSoBBBBBBBBBBoSo',
-  'oSooBBBBBBBBooSo',
-  '.o..oPPPPPPo..o.',
-];
-const BRUTE_LEGS = [
-  ['....oPPooPPo....', '....oPPooPPo....', '....oFFooFFo....', '................'],
-  ['....oPPooPPo....', '....oFFooPPo....', '....ooo.oFFo....', '................'],
-  ['....oPPooPPo....', '....oPPooFFo....', '....oFFo.ooo....', '................'],
-];
-
-// ---------------------------------------------------------------- dog (14 x 10)
-
-const DOG = [
-  [
-    '..........oo..',
-    '.........oDDo.',
-    'o.......oDDEDo',
-    'Do.oooooDDDDDo',
-    '.oDDDDDDDDDmmo',
-    '.oDDDDDDDDDoo.',
-    '..oDDDDDDDo...',
-    '..oDooooDDo...',
-    '..oDo..oDo....',
-    '..oo...oo.....',
-  ],
-  [
-    '..........oo..',
-    '.........oDDo.',
-    'o.......oDDEDo',
-    'Do.oooooDDDDDo',
-    '.oDDDDDDDDDmmo',
-    '.oDDDDDDDDDoo.',
-    '..oDDDDDDDo...',
-    '..oDooooDo....',
-    '.oDo....oDo...',
-    '.oo......oo...',
-  ],
-];
 
 // ---------------------------------------------------------------- boss (24 x 26)
 
@@ -280,30 +214,6 @@ const BROOD_PAL = {
   o: O, G: '#6f9a34', g: '#4a6e22', L: '#c8f05a', S: '#9c946a', B: '#5a5040', m: '#2a0a10', W: '#eae2cc',
   E: '#e8ff6a', P: '#4a4436', F: '#2a2420',
 };
-
-// ---------------------------------------------------------------- zombie palettes
-
-const SHIRTS = [
-  ['#4f6180', '#3a4760'],
-  ['#735236', '#553b26'],
-  ['#6a2a2a', '#4d1d1d'],
-  ['#4d4d52', '#38383c'],
-  ['#857b55', '#645c3f'],
-  ['#3f6a64', '#2d4d49'],
-];
-const PANTS = ['#2f3340', '#3b3326', '#29303a', '#403838'];
-const SKINS = [
-  ['#7f9a62', '#5d7447'],
-  ['#8e9e74', '#6a7852'],
-  ['#72896a', '#55674f'],
-];
-
-function zombiePal(skin, shirt, pants, extra = {}) {
-  return {
-    o: O, S: skin[0], s: skin[1], H: '#2e2a22', E: '#f5e56b', m: '#4a1010', r: '#7a1616',
-    B: shirt[0], b: shirt[1], P: pants, F: '#1a1714', ...extra,
-  };
-}
 
 // ---------------------------------------------------------------- weapons (point right)
 
@@ -548,28 +458,10 @@ export function buildAllSprites() {
     return s;
   };
 
-  // Walkers get a handful of palette variants so the horde doesn't look cloned.
-  SPR.walker = [];
-  for (let i = 0; i < 8; i++) {
-    const pal = zombiePal(SKINS[i % SKINS.length], SHIRTS[i % SHIRTS.length], PANTS[i % PANTS.length]);
-    SPR.walker.push(zombieSet(humanoid(HEAD_ZOMBIE, BODY_ZOMBIE, pal)));
+  // many looks per type, so the horde doesn't look cloned (zombieart.js)
+  for (const [type, looks] of Object.entries(LOOKS)) {
+    SPR[type] = looks.map((l) => zombieSet(l.frames.map((rows) => buildSprite(rows, l.pal))));
   }
-  SPR.runner = [
-    zombieSet(humanoid(HEAD_ZOMBIE, BODY_ZOMBIE, zombiePal(['#a3a88a', '#7f8468'], ['#8a2020', '#621616'], '#2a2a36', { E: '#ff4a3a' }))),
-    zombieSet(humanoid(HEAD_ZOMBIE, BODY_ZOMBIE, zombiePal(['#9aa084', '#767a62'], ['#2a2a2a', '#1a1a1a'], '#3a3a50', { E: '#ff4a3a' }))),
-  ];
-  SPR.spitter = [
-    zombieSet(humanoid(HEAD_ZOMBIE, BODY_ZOMBIE, zombiePal(['#6a8f4a', '#4d6a34'], ['#3a4a3a', '#2a362a'], '#2a3a2a', { E: '#b4ff4a', m: '#8aff3a' }))),
-  ];
-  const brute = (pal) => BRUTE_LEGS.map((legs) => buildSprite([...BRUTE_TOP, ...legs], pal));
-  SPR.brute = [
-    zombieSet(brute(zombiePal(['#8a9a6a', '#6a7850'], ['#c8c0a8', '#9a927a'], '#3a3a48', { E: '#ffcf4a', m: '#3a0a0a' }))),
-    zombieSet(brute(zombiePal(['#7c8c66', '#5e6c4c'], ['#54607a', '#3c465a'], '#2f2f3a', { E: '#ffcf4a', m: '#3a0a0a' }))),
-  ];
-  SPR.bloater = [
-    zombieSet(brute(zombiePal(['#a4a456', '#80803e'], ['#b8b36a', '#6f8a2c'], '#4a4430', { E: '#e8ff6a', m: '#2a3a0a' }))),
-  ];
-  SPR.dog = [zombieSet(DOG.map((r) => buildSprite(r, { o: O, D: '#5a4a3a', E: '#ff3a2a', m: '#8a1a1a' })))];
   SPR.boss = [
     zombieSet(
       BOSS_LEGS.map((legs) =>
