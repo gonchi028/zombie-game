@@ -5,13 +5,22 @@ import { settings } from './settings.js';
 const MIN_GAP = {
   pistol: 0.03, rifle: 0.03, smg: 0.025, shotgun: 0.05, minigun: 0.02, hit: 0.03, zdie: 0.04,
   groan: 0.35, buzz: 0.3, fizz: 0.1, flame: 0.09, equip: 0.1, explosion: 0.06, pickup: 0.05, hurt: 0.15, bark: 0.3, zap: 0.05, empty: 0.15, hatch: 0.08, tick: 0.03,
+  step: 0.08, stepwood: 0.08, stepgrass: 0.08, heart: 0.3,
 };
+
+// Sounds you hear over and over get a slightly different pitch each time, so they don't drill.
+const VARIED = new Set([
+  'pistol', 'rifle', 'smg', 'minigun', 'shotgun', 'sniper', 'nail', 'thunk', 'rocket', 'explosion', 'hit', 'zdie', 'hurt', 'splat',
+  'spit', 'bark', 'reload', 'reloaded', 'dash', 'step', 'stepwood', 'stepgrass',
+]);
+const VARY = 0.08; // up to 8% lower or higher
 
 export class Sfx {
   constructor() {
     this.ctx = null;
     this.muted = storage.get('ll_muted', false);
     this.last = {};
+    this.pitch = 1; // of the sound being played (see VARIED)
   }
 
   // Must be called from a user gesture (browser autoplay policy).
@@ -59,8 +68,8 @@ export class Sfx {
     src.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = c.createBiquadFilter();
     f.type = type;
-    f.frequency.setValueAtTime(freq, t);
-    if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    f.frequency.setValueAtTime(freq * this.pitch, t);
+    if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq * this.pitch, t + dur);
     f.Q.value = q;
     const gn = c.createGain();
     gn.gain.setValueAtTime(vol, t);
@@ -73,8 +82,8 @@ export class Sfx {
     const c = this.ctx;
     const o = c.createOscillator();
     o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    o.frequency.setValueAtTime(f0 * this.pitch, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * this.pitch), t + dur);
     const gn = c.createGain();
     gn.gain.setValueAtTime(0.0001, t);
     gn.gain.exponentialRampToValueAtTime(vol, t + attack);
@@ -82,6 +91,15 @@ export class Sfx {
     o.connect(gn).connect(this.out);
     o.start(t);
     o.stop(t + dur + 0.05);
+  }
+
+  // Everything played after this in the same recipe sounds far away.
+  _far(freq) {
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = freq;
+    f.connect(this.out);
+    this.out = f;
   }
 
   // vol 0..1, pan -1..1
@@ -102,6 +120,7 @@ export class Sfx {
     this.out = bus;
     const t = now + 0.005;
     const r = Math.random;
+    this.pitch = VARIED.has(name) ? 1 + (r() * 2 - 1) * VARY : 1;
 
     switch (name) {
       case 'pistol':
@@ -132,7 +151,7 @@ export class Sfx {
         this._tone(t, 0.7, 0.8, 'sine', 90, 28);
         break;
       case 'hit':
-        this._noise(t, 0.05, 0.3, 'bandpass', 800 + r() * 400, 1.2);
+        this._noise(t, 0.06, 0.8, 'bandpass', 800 + r() * 400, 1.2);
         break;
       case 'zdie':
         this._noise(t, 0.22, 0.45, 'lowpass', 700, 1, 150);
@@ -179,6 +198,78 @@ export class Sfx {
         this._noise(t, 0.03, 0.4, 'highpass', 3000);
         this._noise(t + 0.12, 0.04, 0.45, 'highpass', 2500);
         break;
+      case 'reloaded': // the magazine locks in and the bolt snaps home: ready to fire
+        this._noise(t, 0.025, 0.8, 'highpass', 2200);
+        this._tone(t, 0.04, 0.22, 'square', 900, 520);
+        this._noise(t + 0.07, 0.04, 1.1, 'bandpass', 1500, 1.4);
+        break;
+      case 'step': // asphalt and pavement
+        this._noise(t, 0.05, 0.6, 'lowpass', 520, 0.8, 180);
+        this._noise(t + 0.01, 0.03, 0.09, 'highpass', 3000);
+        break;
+      case 'stepwood': // indoors
+        this._tone(t, 0.06, 0.14, 'triangle', 170, 90);
+        this._noise(t, 0.04, 0.35, 'lowpass', 700, 0.8, 250);
+        break;
+      case 'stepgrass':
+        this._noise(t, 0.09, 0.22, 'bandpass', 2400, 0.6);
+        break;
+      case 'heart': // nearly dead: lub-dub. The higher tone is there for phones and laptops
+        for (const [at, v] of [[0, 1], [0.17, 0.7]]) {
+          this._tone(t + at, 0.15, 0.6 * v, 'sine', 82, 46, 0.01);
+          this._tone(t + at, 0.09, 0.16 * v, 'triangle', 165, 95, 0.01);
+        }
+        break;
+      // ---- far away in the city (ambience.js)
+      case 'farsiren': {
+        this._far(900);
+        const c = this.ctx, o = c.createOscillator(), lfo = c.createOscillator(), depth = c.createGain(), gn = c.createGain();
+        o.type = 'triangle';
+        o.frequency.value = 620;
+        lfo.frequency.value = 0.28;
+        depth.gain.value = 170;
+        lfo.connect(depth).connect(o.frequency);
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.linearRampToValueAtTime(0.035, t + 2.5);
+        gn.gain.linearRampToValueAtTime(0.0001, t + 7);
+        o.connect(gn).connect(this.out);
+        for (const n of [o, lfo]) {
+          n.start(t);
+          n.stop(t + 7.1);
+        }
+        break;
+      }
+      case 'farhowl': {
+        this._far(1100);
+        const c = this.ctx, o = c.createOscillator(), gn = c.createGain();
+        const f = 300 + r() * 60;
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f, t);
+        o.frequency.linearRampToValueAtTime(f * 1.6, t + 0.6);
+        o.frequency.linearRampToValueAtTime(f * 1.5, t + 1.5);
+        o.frequency.linearRampToValueAtTime(f * 1.05, t + 2.5);
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.linearRampToValueAtTime(0.05, t + 0.5);
+        gn.gain.linearRampToValueAtTime(0.0001, t + 2.6);
+        o.connect(gn).connect(this.out);
+        o.start(t);
+        o.stop(t + 2.7);
+        break;
+      }
+      case 'farcreak': // metal shifting in the wind
+        this._far(800);
+        this._tone(t, 1.3, 0.05, 'sawtooth', 96, 71, 0.4);
+        this._tone(t + 0.9, 0.9, 0.04, 'sawtooth', 118, 84, 0.3);
+        break;
+      case 'farshots': { // someone else is still out there
+        this._far(700);
+        let at = 0;
+        for (let i = 0, n = 2 + Math.floor(r() * 4); i < n; i++) {
+          this._noise(t + at, 0.3, 0.22, 'lowpass', 900, 0.7, 200);
+          at += 0.16 + r() * 0.35;
+        }
+        break;
+      }
       case 'empty':
         this._noise(t, 0.03, 0.3, 'highpass', 4000);
         break;

@@ -335,6 +335,7 @@ export class Player {
         const take = def.infinite ? need : Math.min(need, w.reserve);
         w.ammo += take;
         if (!def.infinite) w.reserve -= take;
+        this.game.sound('reloaded', this.x, this.y, 0.7);
       }
     }
     if (def.spinup) w.spin = clamp(w.spin + (fireHeld ? dt / def.spinup : -dt / def.spinup), 0, 1);
@@ -568,6 +569,8 @@ export class Player {
         this.step = step;
         this.sq.kick(0.16 * k);
         this.game.particles.dust(this.x, this.y + 2, 1, 3);
+        // every other step: the legs move faster than footsteps should sound
+        if (step % 2 === 0) this.game.sound(this.game.map.stepSound(this.x, this.y), this.x, this.y);
       }
     } else {
       // idle breathing

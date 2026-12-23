@@ -62,6 +62,8 @@ no dependencies. Open it in a browser and play.
 - **An adaptive soundtrack.** Eerie ambience on the title screen, a driving track during waves that
   builds as the horde closes in, a heavier theme when the boss shows up, and a calm theme between
   waves. All of it is synthesized live.
+- **Sound you can play by.** Your heartbeat pounds when you're nearly dead, a click tells you the gun is
+  loaded, and footsteps change on wood and grass. Underneath, wind and the odd distant siren or howl.
 - **Juicy animation.** Characters squash, stretch, lean and bob. Zombies flinch from hits and
   ragdoll across the street when they die.
 - **Solo or local co-op**, with revives. Keyboard + mouse, arrow keys with auto-aim, or gamepads.
@@ -375,6 +377,7 @@ js/
   particles.js      particles and permanent decals: blood, corpses, ragdolls, scorch marks
   tracker.js        motion tracker radar (Motion Tracker and Deep Scan upgrades)
   audio.js          procedural Web Audio sound effects
+  ambience.js       wind and distant city sounds under a run
   music.js          procedural adaptive soundtrack: step sequencer, synth instruments, moods
   input.js          keyboard, mouse, gamepad and touch input, plus per-player controllers
   touch.js          on-screen sticks and buttons for phones and tablets

@@ -30,6 +30,7 @@ const DROP_REACH = 11;
 // Zombies are looked up by their feet but hit on the body. This is as far apart as those get (the
 // top of the biggest boss), plus a bullet's own size.
 const HIT_REACH = 28;
+const LOW_HP = 0.3; // below this share of health, you hear your heartbeat
 const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
 const ACID_BLOOD = new Set(['spitter', 'bloater', 'brood', 'egg']); // zombies that bleed acid
@@ -117,6 +118,7 @@ export class Game {
     this.bossRef = null;
     this.lastDowned = null;
     this.hurtFlash = 0;
+    this.heartT = 0;
     this.slowmo = 1;
   }
 
@@ -918,7 +920,10 @@ export class Game {
       for (const p of this.players) p.update(dt);
       this.leash();
       this.updateRevives(dt);
-      if (this.state === 'playing') this.waves.update(dt);
+      if (this.state === 'playing') {
+        this.waves.update(dt);
+        this.updateHeartbeat(dt);
+      }
     }
     for (const z of this.zombies) if (!z.dead) z.update(dt);
     this.zombies = this.zombies.filter((z) => !z.dead);
@@ -1035,6 +1040,16 @@ export class Game {
     }
     this.map.resolveCircle(a);
     this.map.resolveCircle(b);
+  }
+
+  // A heartbeat while a survivor is close to going down: faster and louder the worse it gets.
+  updateHeartbeat(dt) {
+    let low = 1;
+    for (const p of this.players) if (p.alive) low = Math.min(low, p.hp / p.maxHp / LOW_HP);
+    this.heartT = low < 1 ? this.heartT - dt : 0;
+    if (low >= 1 || this.heartT > 0) return;
+    this.heartT = 0.6 + low * 0.5;
+    this.sfx.play('heart', 1 - low * 0.5);
   }
 
   updateRevives(dt) {

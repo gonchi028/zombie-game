@@ -207,6 +207,12 @@ export class CityMap {
     return this.isSolidTile(Math.floor(px / S), Math.floor(py / S));
   }
 
+  // Which footstep sound (audio.js) the ground at (x, y) makes.
+  stepSound(px, py) {
+    const t = this.tileAt(Math.floor(px / S), Math.floor(py / S));
+    return t === T.GRASS ? 'stepgrass' : t === T.WOOD || t === T.CHECKER ? 'stepwood' : 'step';
+  }
+
   // ---------------------------------------------------------------- props
   addProp(x, y, w, h, draw, opts = {}) {
     const p = { x, y, w, h, blocksBullets: opts.blocksBullets ?? true, nav: opts.nav ?? true, kind: opts.kind || 'prop' };
