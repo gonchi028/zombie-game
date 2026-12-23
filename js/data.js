@@ -150,6 +150,8 @@ export const ZOMBIES = {
   brute: { name: 'BRUTE', hp: 150, speed: 21, dmg: 22, r: 8, score: 40, anim: 4, mass: 4, knockResist: 0.75 },
   spitter: { name: 'SPITTER', hp: 40, speed: 24, dmg: 8, r: 5, score: 30, anim: 5, mass: 1 },
   bloater: { name: 'BLOATER', hp: 55, speed: 19, dmg: 10, r: 7, score: 25, anim: 4, mass: 2 },
+  // afraid of the light: see updateLurker in zombie.js
+  lurker: { name: 'LURKER', hp: 42, speed: 62, dmg: 16, r: 5, score: 35, anim: 11, mass: 0.8 },
   boss: {
     name: 'THE ABOMINATION', hp: 1600, speed: 23, dmg: 30, r: 13, solidR: 7, score: 500, anim: 3, mass: 30, knockResist: 0.95,
     boss: { arrives: 'HAS ENTERED THE CITY', slain: 'ABOMINATION SLAIN' },

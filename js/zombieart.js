@@ -182,5 +182,23 @@ function dogs() {
     .map(([D, d, C]) => ({ frames: DOG, pal: { o: O, D, d, C, E, m } }));
 }
 
+// ------------------------------------------------------------------ lurkers (12 x 16)
+// Long-armed things that have been in the dark too long. The fourth frame is for when they're caught in
+// the light: arms up over the eyes.
+const LURKER = [
+  '............', '...oooooo...', '..oSSSSSSo..', '.oSSsSSsSSo.', '.oSEESSEESo.', '.oSSSSSSSSo.', '.oSsmmmmsSo.', '..osWmWmso..',
+  '.oossssssoo.', 'oSSoBBBBoSSo', 'oSobBBBBboSo', 'oSooBBBBooSo', 'oSo.oBBo.oSo', 'oWooosSoooWo',
+];
+const LURKER_LEGS = [['..oSSooSSo..', '..oSSooSSo..'], ['..oSSooSSo..', '..ooo.oSSo..'], ['..oSSooSSo..', '..oSSo.ooo..']];
+const LURKER_COWER = [
+  '............', '............', '...oooooo...', '..oSSSSSSo..', '.oSSsSSsSSo.', 'oSSSSSSSSSSo', 'oSsSSssSSsSo', 'oWSSooooSSWo',
+  '.oSSSssSSSo.', '..oSSSSSSo..', '..oBBBBBBo..', '..obBBBBbo..', '..oBBBBBBo..', '...osSSso...', '..oSSooSSo..', '..oSSooSSo..',
+];
+function lurkers() {
+  const frames = [...LURKER_LEGS.map((legs) => [...LURKER, ...legs]), LURKER_COWER];
+  return [['#7a6f8c', '#564c68', '#2c2836', '#1e1b28'], ['#6f7690', '#4c5269', '#33282e', '#241b20'], ['#8a7686', '#625262', '#26262e', '#1a1a22']]
+    .map(([S, s, B, b]) => ({ frames, pal: { o: O, S, s, B, b, E: '#dfe6ff', m: '#1c0c18', W: '#d8d0dc' } }));
+}
+
 // type -> list of looks, each { frames: rows of pixels per walk frame, pal }
-export const LOOKS = { walker: walkers(), runner: runners(), spitter: spitters(), brute: brutes(), bloater: bloaters(), dog: dogs() };
+export const LOOKS = { walker: walkers(), runner: runners(), spitter: spitters(), brute: brutes(), bloater: bloaters(), dog: dogs(), lurker: lurkers() };

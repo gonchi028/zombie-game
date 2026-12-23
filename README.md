@@ -183,6 +183,7 @@ You carry two guns. **Slot 1** is your survivor's signature gun, with unlimited 
 | Spitter | Wave 4 | Keeps its distance and lobs acid. |
 | Brute | Wave 4 | Huge health, shrugs off knockback. |
 | Bloater | Wave 6 | Explodes up close and hurts everyone nearby, zombies included. Pop it early. |
+| Lurker | Wave 7 | Nearly invisible in the dark, fast, and goes for your back. Your flashlight makes it cower and back away, and it won't follow you into lamp or fire light for a while. Listen for the whisper. |
 | **The Abomination** | Boss, wave 5 | Charges, slams the ground and summons walkers. Bait it into a wall and it stuns itself. Road flares don't fool it. |
 | **The Broodmother** | Boss, wave 10 | Hangs back and lobs barrages of acid. Rings on the ground show where each glob will land. She lays egg sacs that hatch into two runners each after 6 seconds, so pop them first. Get close and she backs away, and if you corner her she sprays acid all around her. Below half health she enrages and does everything faster. Road flares don't fool her either. |
 

@@ -4,7 +4,7 @@ import { settings } from './settings.js';
 
 const MIN_GAP = {
   pistol: 0.03, rifle: 0.03, smg: 0.025, shotgun: 0.05, minigun: 0.02, hit: 0.03, zdie: 0.04,
-  groan: 0.35, buzz: 0.3, fizz: 0.1, flame: 0.09, equip: 0.1, explosion: 0.06, pickup: 0.05, hurt: 0.15, bark: 0.3, zap: 0.05, empty: 0.15, hatch: 0.08, tick: 0.03,
+  groan: 0.35, buzz: 0.3, fizz: 0.1, flame: 0.09, equip: 0.1, explosion: 0.06, pickup: 0.05, hurt: 0.15, bark: 0.3, zap: 0.05, empty: 0.15, hatch: 0.08, hiss: 0.25, whisper: 0.8, tick: 0.03,
   step: 0.08, stepwood: 0.08, stepgrass: 0.08, heart: 0.3,
 };
 
@@ -266,6 +266,13 @@ export class Sfx {
         this._tone(t, 1.5, 0.3, 'sawtooth', 139, 47, 0.05);
         for (let i = 0; i < 6; i++) this._tone(t + i * 0.22, 0.16, 0.16, 'square', 210 - i * 22, 70);
         this._noise(t, 1.5, 0.55, 'lowpass', 700, 1, 160);
+        break;
+      case 'hiss': // a Lurker caught in the light
+        this._noise(t, 0.45, 0.5, 'bandpass', 3400, 1.2, 1900);
+        this._tone(t, 0.3, 0.07, 'sawtooth', 620, 340);
+        break;
+      case 'whisper': // ...and one right behind you
+        for (let i = 0; i < 4; i++) this._noise(t + i * 0.13 + r() * 0.04, 0.12, 0.42, 'bandpass', 1500 + r() * 1300, 3);
         break;
       case 'thunder': // a crack, then a long roll that comes and goes
         this._noise(t, 0.5, 0.9, 'lowpass', 1400, 0.6, 180);

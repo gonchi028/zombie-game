@@ -15,7 +15,7 @@ import { recordRun } from './records.js';
 import { Cinematic } from './cinematic.js';
 import { Weather } from './weather.js';
 import { settings, shakeScale, actionKey } from './settings.js';
-import { clamp, dist, dist2, rand, chance, choice, TAU, pixCircle, pixEllipse, pixRing, storage, weightedPick, makeCanvas } from './utils.js';
+import { angleDiff, clamp, dist, dist2, rand, chance, choice, TAU, pixCircle, pixEllipse, pixRing, storage, weightedPick, makeCanvas } from './utils.js';
 
 const G = 420; // gravity for thrown things
 // Road flare: a held item that pulls nearby zombies off the players, then pops.
@@ -46,6 +46,9 @@ const WAVE_FLAVOR = [
   'THEY SMELL YOU', 'STAY IN THE LIGHT', 'NO ONE IS COMING', 'KEEP MOVING', 'AIM FOR THE HEAD',
   'THE NIGHT IS LONG', 'HOLD THE LINE', 'DONT GET CORNERED',
 ];
+
+// When a light dies as the power goes, 0..1.
+const lampFuse = (l) => ((l.x * 7 + l.y * 13) % 97) / 97;
 
 class SpatialGrid {
   constructor(w, h, cell) {
@@ -557,7 +560,7 @@ export class Game {
 
   // The flare a zombie should chase instead of a player, if any. Bosses can't be fooled.
   lureFor(z) {
-    if (z.def.boss) return null;
+    if (z.def.boss || z.type === 'lurker') return null; // ...and Lurkers hate the light
     let best = null, bd = LURE_R * LURE_R;
     for (const t of this.throwables) {
       if (!t.lure || t.dead) continue;
@@ -1940,6 +1943,38 @@ export class Game {
     g.restore();
   }
 
+  // The survivor whose flashlight is on (x, y), if any.
+  torchOn(x, y) {
+    const range = this.lightRange();
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const px = p.x, py = p.y - 3, d = Math.hypot(x - px, y - py);
+      if (d > range) continue;
+      const a = Math.atan2(y - py, x - px);
+      if (Math.abs(angleDiff(p.light ?? p.aim, a)) > FLASHLIGHT.spread * 1.1) continue;
+      if (this.map.rayLength(px, py, a, range, this.map.tallNear(px, py, range)) >= d) return p;
+    }
+    return null;
+  }
+
+  // How bright the lamps, signs and fires make it at (x, y), 0..1. Flashlights don't count.
+  glowAt(x, y) {
+    let k = 0;
+    const add = (lx, ly, r, strength) => {
+      const d2 = dist2(x, y, lx, ly);
+      if (d2 < r * r) k = Math.max(k, (1 - Math.sqrt(d2) / r) * strength);
+    };
+    for (const l of this.map.lights) if (this.lampOn(l)) add(l.x, l.y, l.r, l.intensity * 1.2);
+    for (const f of this.map.fires) add(f.x, f.y, 60, 1);
+    for (const p of this.pools) if (p.kind === 'fire') add(p.x, p.y, p.r * 2.3, 1);
+    for (const t of this.throwables) if (t.kind === 'flare') add(t.x, t.y, 92, 1);
+    return k;
+  }
+  // Each light has its own moment to die in a blackout.
+  lampOn(l) {
+    return !l.broken && !(l.flicker && l.off) && !this.gridDown && !(this.lightsOut > lampFuse(l));
+  }
+
   // How far flashlights reach right now.
   lightRange() {
     return FLASHLIGHT.range - this.fog * FLASHLIGHT.fogLoss;
@@ -1955,7 +1990,7 @@ export class Game {
       if (l.broken || x < -l.r || y < -l.r || x > VIEW_W + l.r || y > VIEW_H + l.r) continue;
       if (this.lightsOut > 0) {
         // each light has its own moment to die, and stutters just before it goes
-        const h = ((l.x * 7 + l.y * 13) % 97) / 97;
+        const h = lampFuse(l);
         if (this.lightsOut > h + 0.12) continue;
         if (this.lightsOut > h && Math.random() < 0.6) continue;
       }

@@ -362,6 +362,7 @@ function nearestTarget(player, game, range) {
   for (const z of game.zombies) {
     if (z.dead) continue;
     const d = dist2(player.x, player.y, z.x, z.y);
+    if (z.hidden && d > 60 * 60) continue;
     if (d < bd && game.map.clearShot(player.x, player.y - 3, z.x, z.y - 4)) {
       bd = d;
       best = z;

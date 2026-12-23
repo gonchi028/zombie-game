@@ -16,6 +16,7 @@ const ZOMBIES = [
   { id: 'spitter', wave: 4, desc: 'Keeps its distance and lobs acid.' },
   { id: 'brute', wave: 4, desc: 'Huge health. Shrugs off knockback.' },
   { id: 'bloater', wave: 6, desc: 'Explodes up close and hurts everyone nearby. Pop it early.' },
+  { id: 'lurker', wave: 7, desc: 'Strikes from the dark. Your flashlight holds it back, and it avoids lamps.' },
   { id: 'boss', wave: 5, boss: true, desc: 'Charges, slams and summons. Bait it into a wall to stun it.' },
   {
     id: 'brood', wave: 10, boss: true, extra: 'egg',

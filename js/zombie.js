@@ -1,7 +1,7 @@
 import { ZOMBIES } from './data.js';
 import { SPR } from './sprites.js';
 import { TILE } from './config.js';
-import { choice, clamp, rand, TAU, dist2 } from './utils.js';
+import { angleDiff, choice, clamp, rand, TAU, dist2 } from './utils.js';
 import { Spring, newPose, settlePose, withPose, posePoint, easeOutBack } from './anim.js';
 
 let nextId = 1;
@@ -14,6 +14,7 @@ const TYPE_INFO = {
   brute: { eyes: [[5, 3], [6, 3], [9, 3], [10, 3]], eye: '#ffcf4a', bodyOff: 8 },
   bloater: { eyes: [[5, 3], [6, 3], [9, 3], [10, 3]], eye: '#e8ff6a', bodyOff: 7 },
   dog: { eyes: [[11, 2]], eye: '#ff3a2a', bodyOff: 2 },
+  lurker: { eyes: [[3, 4], [4, 4], [7, 4], [8, 4]], eye: '#dfe6ff', bodyOff: 5 },
   boss: { eyes: [[8, 3], [9, 3], [14, 3], [15, 3]], eye: '#ff3020', bodyOff: 12 },
   brood: { eyes: [[18, 5], [19, 5], [21, 5], [22, 5]], eye: '#e8ff6a', bodyOff: 11 },
   egg: { eyes: [[4, 4]], eye: '#e8ff6a', bodyOff: 4 },
@@ -27,6 +28,7 @@ const MOTION = {
   brute: { bob: 1.5, sway: 0.07, lean: 0.06, step: 0.24, dust: 2 },
   bloater: { bob: 1, sway: 0.09, lean: 0, step: 0.18, jelly: 0.09 },
   dog: { gallop: true },
+  lurker: { bob: 1, sway: 0.05, lean: 0.3, step: 0.05 },
   boss: { bob: 2, sway: 0.05, lean: 0.05, step: 0.28, dust: 4, stomp: true },
   brood: { bob: 1.5, sway: 0.08, lean: 0.04, step: 0.22, dust: 3, jelly: 0.04 },
   egg: { bob: 0, sway: 0, lean: 0, step: 0, jelly: 0.06 },
@@ -40,6 +42,16 @@ const BUILD = {
   brute: [1, 1.13, 0.95, 1.13],
   bloater: [0.95, 1.19, 0.94, 1.07],
   dog: [0.9, 1.19, 0.9, 1.13],
+  lurker: [0.88, 1, 1, 1.13],
+};
+
+// The Lurker can't stand the light. All times in seconds, distances in pixels.
+const LURKER = {
+  glow: 0.3, // this much lamp or fire light (see Game.glowAt) is enough to bother it
+  circle: 92, // how far out it circles while it looks for your back
+  patience: 7, // it waits this long for you to step out of the light, then comes in anyway, slowly
+  flank: 5, // and circles this long at most before it just goes for you
+  nerve: 14, // stalk this long without landing a hit and it comes straight in, even through the light
 };
 
 // The Broodmother keeps her distance and shells you. All times in seconds, distances in pixels.
@@ -115,6 +127,15 @@ export class Zombie {
     this.shotT = 0;
     this.enraged = false;
     this.hatchT = EGG_HATCH;
+    this.senseT = 0; // Lurker: next time it checks for light
+    this.caught = null; // the survivor whose flashlight is on it
+    this.glow = 0;
+    this.shown = 0; // how visible it is, 0..1
+    this.patience = LURKER.patience;
+    this.flankT = 0;
+    this.stalkT = 0;
+    this.striking = false; // it has found your back and is coming
+    this.whisperT = 0;
     this.wanderA = rand(0, TAU);
     this.dead = false;
     this.spawnT = 0.35;
@@ -279,6 +300,9 @@ export class Zombie {
           game.sound('bark', this.x, this.y);
         }
         break;
+      case 'lurker':
+        [dirX, dirY, speed] = this.updateLurker(dt, tgt, d, dirX, dirY, speed);
+        break;
       case 'boss':
         if (this.updateBoss(dt, tgt, d)) return;
         if (this.state !== 'walk') speed = 0;
@@ -335,8 +359,76 @@ export class Zombie {
     this.groanT -= dt;
     if (this.groanT <= 0) {
       this.groanT = rand(5, 14);
-      if (this.type !== 'dog') game.sound('groan', this.x, this.y, 0.7);
+      if (this.type !== 'dog' && this.type !== 'lurker') game.sound('groan', this.x, this.y, 0.7);
     }
+  }
+
+  // Too dark to make out: auto-aim shouldn't give it away.
+  get hidden() {
+    return this.type === 'lurker' && this.shown < 0.4;
+  }
+
+  // Lurker: fast and nearly invisible in the dark, and it goes for your back. A flashlight makes it
+  // cower and creep out of the light. It won't follow you into lamp or fire light until it runs out of patience.
+  // Returns where to go and how fast: [dirX, dirY, speed].
+  updateLurker(dt, tgt, d, dirX, dirY, speed) {
+    const game = this.game;
+    this.senseT -= dt;
+    if (this.senseT <= 0) {
+      this.senseT = 0.08;
+      const was = this.caught;
+      this.caught = game.torchOn(this.x, this.y - 4);
+      this.glow = game.glowAt(this.x, this.y);
+      if (this.caught && !was) {
+        game.sound('hiss', this.x, this.y, 0.8);
+        this.sq.kick(0.35);
+      }
+    }
+    const lit = this.glow > LURKER.glow;
+    this.shown += ((this.caught ? 1 : lit ? 0.75 : 0) - this.shown) * Math.min(1, dt * 9);
+    // so a wall in the wrong place can never keep it (and the wave) waiting forever
+    this.stalkT = this.attackT > 0 ? 0 : this.stalkT + dt;
+    const desperate = this.stalkT > LURKER.nerve;
+    if (this.caught && desperate) return [dirX, dirY, 24];
+    if (this.caught) {
+      this.attackCd = Math.max(this.attackCd, 0.4);
+      this.flankT = 0;
+      this.striking = false;
+      // backs away while it slips toward the nearer edge of the light: keep the light on it to hold it
+      const p = this.caught, at = Math.atan2(this.y - p.y, this.x - p.x);
+      const side = angleDiff(p.light ?? p.aim, at) >= 0 ? 1 : -1;
+      const x = Math.cos(at) * 0.5 - Math.sin(at) * side, y = Math.sin(at) * 0.5 + Math.cos(at) * side;
+      const l = Math.hypot(x, y);
+      return [x / l, y / l, clamp(Math.hypot(this.x - p.x, this.y - p.y) * 0.22, 9, 34)];
+    }
+    if (!tgt || tgt.lure) return [dirX, dirY, speed];
+    if (lit) speed *= 0.55;
+
+    // someone standing in the light: prowl around the edge of it
+    const safe = game.glowAt(tgt.x, tgt.y) > LURKER.glow;
+    this.patience = clamp(this.patience + (safe ? -dt : dt), 0, LURKER.patience);
+    const waiting = safe && this.patience > 0 && !desperate;
+    // where it is, seen from the survivor, compared to where they're looking
+    const at = Math.atan2(this.y - tgt.y, this.x - tgt.x);
+    const off = angleDiff(tgt.light ?? tgt.aim, at);
+    if (d > 215) this.striking = false;
+    if (Math.abs(off) > 2.2 || this.flankT > LURKER.flank || desperate) this.striking = true;
+    if (this.hasPath && d < 215 && d > 24 && (waiting || !this.striking)) {
+      if (!waiting) this.flankT += dt;
+      const side = off >= 0 ? 1 : -1; // away from the light, around to the back
+      const out = clamp((LURKER.circle - d) / 30, -1, 1);
+      const x = -Math.sin(at) * side + Math.cos(at) * out, y = Math.cos(at) * side + Math.sin(at) * out;
+      const l = Math.hypot(x, y) || 1;
+      return [x / l, y / l, waiting ? speed * 0.6 : speed];
+    }
+    this.flankT = 0;
+    // coming for you: the only warning is a whisper
+    this.whisperT -= dt;
+    if (d < 120 && this.whisperT <= 0) {
+      this.whisperT = rand(3, 5);
+      game.sound('whisper', this.x, this.y, 0.9);
+    }
+    return [dirX, dirY, d < 60 ? speed * 1.25 : speed];
   }
 
   // Boss: walk -> windup -> charge -> (stunned if it hits a wall), plus ground slams and summons.
@@ -502,6 +594,7 @@ export class Zombie {
   frameIndex() {
     const a = Math.floor(this.anim);
     if (!(a >= 0)) return 0;
+    if (this.caught) return 3; // Lurker: arms over its eyes
     return this.sprites.frames.length === 2 ? a % 2 : [1, 0, 2, 0][a % 4];
   }
 
@@ -702,6 +795,7 @@ export class Zombie {
     const { x, y } = this.footPos(cx, cy);
     const hw = s.w >> 1;
     withPose(g, x, y, this.pose, () => {
+      if (this.type === 'lurker' && this.flash <= 0) g.globalAlpha = 0.3 + 0.7 * this.shown;
       g.drawImage(frames[fi], -hw, -s.h);
       if (this.slow > 0) {
         g.globalAlpha = 0.35;
@@ -717,6 +811,12 @@ export class Zombie {
   }
 
   drawEyes(g, cx, cy) {
+    if (this.caught) return; // covered
+    // a Lurker's are faint, and close now and then
+    if (this.type === 'lurker') {
+      if (Math.sin(this.game.time * 1.7 + this.id) > 0.93) return;
+      g.globalAlpha = 0.45;
+    }
     const s = this.sprites;
     const { x, y } = this.footPos(cx, cy);
     const flip = this.facing < 0;
@@ -727,6 +827,7 @@ export class Zombie {
       const [dx, dy] = posePoint(this.pose, px, ey - s.h + 0.5);
       g.fillRect(Math.floor(x + dx), Math.floor(y + dy), 1, 1);
     }
+    g.globalAlpha = 1;
   }
 
   // Launch the body as a ragdoll, away from whatever killed it.
