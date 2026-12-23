@@ -37,7 +37,7 @@ export const WEAPONS = {
     range: 150, knock: 110, reserve: 42, sound: 'shotgun', shake: 4, flash: 2, recoil: 70,
   },
   smg: {
-    short: 'SMG', name: 'SMG', desc: 'Sprays fast. Light hits, huge volume.', tier: 1, dmg: 8, rate: 15, mag: 40, reload: 1.3, spread: 0.14, speed: 420, pellets: 1,
+    short: 'SMG', name: 'SMG', desc: 'Sprays fast. Light hits, huge volume.', tier: 1, dmg: 11, rate: 15, mag: 40, reload: 1.3, spread: 0.14, speed: 420, pellets: 1,
     range: 240, knock: 25, reserve: 280, sound: 'smg', shake: 1, flash: 0.9,
   },
   flamer: {

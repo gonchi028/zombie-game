@@ -339,7 +339,9 @@ export class Player {
       }
     }
     if (def.spinup) w.spin = clamp(w.spin + (fireHeld ? dt / def.spinup : -dt / def.spinup), 0, 1);
-    w.cd -= dt;
+    // At most one frame of time carries over to the next shot, which keeps the fire rate exact. Without
+    // the limit, holding fire through a reload or a spin-up would save up shots and fire them all at once.
+    w.cd = Math.max(w.cd - dt, -dt);
     this.firing = false;
     if (!fireHeld) {
       if (w.cd < 0) w.cd = 0;
