@@ -30,6 +30,7 @@ const DROP_REACH = 11;
 // Zombies are looked up by their feet but hit on the body. This is as far apart as those get (the
 // top of the biggest boss), plus a bullet's own size.
 const HIT_REACH = 28;
+const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
 const ACID_BLOOD = new Set(['spitter', 'bloater', 'brood', 'egg']); // zombies that bleed acid
 // Title screen power dips: times (s) at which the grid toggles off, on, off, on... Always ends lit.
@@ -79,6 +80,8 @@ export class Game {
     this.grid = new SpatialGrid(this.map.pw, this.map.ph, 32);
     this._sepQ = [];
     this._hitQ = [];
+    [this.maskBuf, this.maskCtx] = makeCanvas(OUTLINE_SIZE, OUTLINE_SIZE);
+    [this.outlineBuf, this.outlineCtx] = makeCanvas(OUTLINE_SIZE, OUTLINE_SIZE);
     this.cam = { x: this.map.spawn.x - VIEW_W / 2, y: this.map.spawn.y - VIEW_H / 2, shake: 0 };
     this.time = 0;
     this.hurtFlash = 0;
@@ -329,7 +332,7 @@ export class Game {
     const boss = z.def.boss;
     if (boss && this.state !== 'title') {
       this.bossRef = z;
-      this.ui.banner(z.def.name, boss.arrives, z.type === 'brood' ? '#c8f05a' : '#ff4a3a');
+      this.ui.banner(z.def.name, boss.arrives, z.type === 'brood' ? '#c8f05a' : '#ff4a3a', true);
       this.sfx.play('roar', 1);
       this.shake(5);
     }
@@ -704,7 +707,7 @@ export class Game {
       if (this.state !== 'title') this.stats.bosses++;
       this.shake(8);
       this.explode(z.x, z.y - 8, 50, 60, null, { visualOnly: true });
-      this.ui.banner(boss.slain, `+${Math.round(z.def.score * (1 + wave * 0.1))}`, '#ffd24a');
+      this.ui.banner(boss.slain, `+${Math.round(z.def.score * (1 + wave * 0.1))}`, '#ffd24a', true);
       // with no Broodmother left, her unhatched eggs burst, and so do any still in the air
       if (z.type === 'brood' && !this.zombies.some((o) => o.type === 'brood' && !o.dead)) {
         for (const e of this.zombies) if (e.type === 'egg') this.killZombie(e, owner);
@@ -1530,6 +1533,7 @@ export class Game {
     this.drawBolts(g, cx, cy);
     this.drawShotMarkers(g, cx, cy);
     for (const z of this.zombies) z.drawEyes(g, cx, cy);
+    this.drawOutlines(g, cx, cy);
     this.particles.drawOverlay(g, cx, cy);
     if (this.state !== 'title' && this.state !== 'cinematic') this.drawWorldUI(g, cx, cy);
     this.lighting.drawVignette(g);
@@ -1538,6 +1542,29 @@ export class Game {
       g.fillRect(0, 0, VIEW_W, VIEW_H);
     }
     if (this.state === 'playing') this.drawCrosshairs(g, cx, cy);
+  }
+
+  // A thin outline around each survivor, over the horde and the darkness, so you never lose yourself in
+  // a crowd. Faint when nobody's near, bright when they're all over you.
+  drawOutlines(g, cx, cy) {
+    const { maskBuf, maskCtx: m, outlineBuf, outlineCtx: o } = this;
+    const S = OUTLINE_SIZE, half = S / 2;
+    for (const p of this.players) {
+      if (p.state === 'dead') continue;
+      m.clearRect(0, 0, S, S);
+      p.drawBody(m, half, half);
+      o.globalCompositeOperation = 'source-over';
+      o.clearRect(0, 0, S, S);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) o.drawImage(maskBuf, dx, dy);
+      o.globalCompositeOperation = 'source-in';
+      o.fillStyle = this.players.length > 1 ? PLAYER_COLORS[p.index] : '#fff3d0';
+      o.fillRect(0, 0, S, S);
+      o.globalCompositeOperation = 'destination-out';
+      o.drawImage(maskBuf, 0, 0);
+      g.globalAlpha = clamp(0.3 + p.crowd * 0.15, 0, 0.95);
+      g.drawImage(outlineBuf, Math.round(p.x - cx) - half, Math.round(p.y - cy) - half);
+      g.globalAlpha = 1;
+    }
   }
 
   drawPools(g, cx, cy) {

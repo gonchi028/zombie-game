@@ -2,6 +2,7 @@
 import { makeCanvas, pixCircle, pixEllipse, pixRing, rand, TAU } from './utils.js';
 import { drawPosed } from './anim.js';
 import { drawText } from './font.js';
+import { tint } from './sprites.js';
 
 const BLOOD = ['#5e0f0f', '#7a1414', '#4a0b0b', '#6a1010'];
 const FIRE = ['#fff3b0', '#ffd24a', '#ff9a2a', '#ff5a1a', '#b8260a', '#5a1208'];
@@ -9,6 +10,7 @@ const FIRE = ['#fff3b0', '#ffd24a', '#ff9a2a', '#ff5a1a', '#b8260a', '#5a1208'];
 export class Decals {
   constructor(w, h) {
     [this.canvas, this.ctx] = makeCanvas(w, h);
+    this.corpses = new Map(); // darkened copies of the body sprites
   }
   clear() {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -32,9 +34,12 @@ export class Decals {
     }
     g.globalAlpha = 1;
   }
-  // A body that finished its ragdoll flight, lying at (x, y) rotated by rot.
+  // A body that finished its ragdoll flight, lying at (x, y) rotated by rot. Darker than anything
+  // still standing, so a street full of corpses doesn't hide the zombies walking over it.
   body(img, x, y, rot) {
     const g = this.ctx;
+    if (!this.corpses.has(img)) this.corpses.set(img, tint(img, '#0c0a10', 0.5));
+    img = this.corpses.get(img);
     g.save();
     g.globalAlpha = 0.92;
     g.translate(Math.round(x), Math.round(y));

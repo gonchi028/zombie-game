@@ -558,6 +558,10 @@ kbd {
   letter-spacing: 0.08em;
 }
 #banner-sub { font-size: 1.8em; color: #c9bda3; margin-top: 0.4em; letter-spacing: 0.15em; text-shadow: 0 0.1em 0 #000; }
+/* mid-fight (a boss arrives or falls): small and out of the way, right under the boss bar */
+#banner.small { top: 6em; }
+#banner.small #banner-title { font-size: 1.1em; }
+#banner.small #banner-sub { font-size: 1.3em; margin-top: 0.2em; }
 @keyframes banner {
   0% { opacity: 0; transform: scale(1.4); letter-spacing: 0.3em; }
   12% { opacity: 1; transform: scale(1); }

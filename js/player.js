@@ -95,6 +95,7 @@ export class Player {
     this.lastHit = null; // hitCause() of the latest hit
     this.downedBy = null; // ...and of the hit that put you down
     this.recoilKick = 0;
+    this.crowd = 0; // how many zombies are on top of you, smoothed (the outline gets stronger, see game.js)
     this.intent = null;
     this.firing = false;
     // animation
@@ -196,6 +197,9 @@ export class Player {
     this.recoilKick = Math.max(0, this.recoilKick - dt * 30);
     this.updatePose(dt);
     if (this.state === 'dead') return;
+    let close = 0;
+    for (const z of game.zombiesNear(this.x, this.y, 24)) if (!z.dead && dist2(this.x, this.y, z.x, z.y) < 24 * 24) close++;
+    this.crowd += (close - this.crowd) * Math.min(1, dt * 6);
 
     if (this.state === 'downed') {
       this.bleed -= dt;
@@ -592,8 +596,15 @@ export class Player {
   }
 
   draw(g, cx, cy) {
+    // blink while invulnerable: see-through, never fully gone, or you'd lose yourself right after a hit
+    const blink = this.alive && this.iframes > 0 && this.dashT <= 0 && Math.floor(this.game.time * 20) % 2 === 0;
+    if (blink) g.globalAlpha = 0.4;
+    this.drawBody(g, Math.round(this.x - cx), Math.round(this.y - cy));
+    g.globalAlpha = 1;
+  }
+
+  drawBody(g, x, y) {
     const set = this.sprites;
-    const x = Math.round(this.x - cx), y = Math.round(this.y - cy);
     if (this.state === 'downed' || this.state === 'dead') {
       const img = this.facing > 0 ? set.downed : set.downedFlipped;
       g.globalAlpha = this.state === 'dead' ? 0.5 : 1;
@@ -601,7 +612,6 @@ export class Player {
       g.globalAlpha = 1;
       return;
     }
-    if (this.iframes > 0 && this.dashT <= 0 && Math.floor(this.game.time * 20) % 2 === 0) return;
     const fi = this.frameIndex();
     const flash = this.hurtFlash > 0.15;
     const frames = flash ? (this.facing > 0 ? set.white : set.whiteFlipped) : this.facing > 0 ? set.frames : set.flipped;

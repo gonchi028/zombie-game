@@ -576,8 +576,10 @@ export class UI {
   }
 
   // ------------------------------------------------------------------ banner
-  banner(title, sub = '', color = '#f3e6c8') {
+  // `small`: tucked under the boss bar, for news that comes mid-fight and mustn't cover the action.
+  banner(title, sub = '', color = '#f3e6c8', small = false) {
     const b = $('banner');
+    b.classList.toggle('small', small);
     $('banner-title').textContent = title;
     $('banner-sub').textContent = sub;
     b.style.setProperty('--bc', color);
