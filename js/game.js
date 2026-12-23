@@ -1,5 +1,5 @@
 // World simulation + rendering. main.js drives it; ui.js shows menus/HUD around it.
-import { VIEW_W, VIEW_H, AMBIENT_DARK, PLAYER_COLORS, TILE } from './config.js';
+import { VIEW_W, VIEW_H, AMBIENT_DARK, FLASHLIGHT, PLAYER_COLORS, TILE } from './config.js';
 import { WEAPONS, PICKUP_WEAPONS } from './data.js';
 import { CityMap } from './map.js';
 import { Lighting, buildCone } from './lighting.js';
@@ -13,8 +13,9 @@ import { drawText } from './font.js';
 import { MotionTracker } from './tracker.js';
 import { recordRun } from './records.js';
 import { Cinematic } from './cinematic.js';
+import { Weather } from './weather.js';
 import { settings, shakeScale, actionKey } from './settings.js';
-import { clamp, dist, dist2, rand, chance, choice, TAU, pixCircle, pixEllipse, pixRing, storage, weightedPick, makeCanvas } from './utils.js';
+import { angleDiff, clamp, dist, dist2, rand, chance, choice, TAU, pixCircle, pixEllipse, pixRing, storage, weightedPick, makeCanvas } from './utils.js';
 
 const G = 420; // gravity for thrown things
 // Road flare: a held item that pulls nearby zombies off the players, then pops.
@@ -27,6 +28,16 @@ const FIRST_DROP = 7; // the first one comes early so players learn about it
 const MAX_DROPS = 2; // fresh drops on the map at once (guns players drop don't count)
 const DROP_LIFE = 45;
 const DROP_REACH = 11;
+// Zombies are looked up by their feet but hit on the body. This is as far apart as those get (the
+// top of the biggest boss), plus a bullet's own size.
+const HIT_REACH = 28;
+const ACID_FLAT = 0.6; // acid pools are ovals: this tall for their width, both drawn and to stand in
+const LAMP = '#ff9a3c'; // the glow of a street lamp
+const BOSS_RIM = { boss: '#ff6a4a', brood: '#a8e04a' };
+const BOSS_FALL = 1.5; // seconds a dying boss staggers before it bursts
+const STOP_GAP = 0.4; // at least this long between two freezes, or a busy fight would stutter
+const LOW_HP = 0.3; // below this share of health, you hear your heartbeat
+const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
 const ACID_BLOOD = new Set(['spitter', 'bloater', 'brood', 'egg']); // zombies that bleed acid
 // Title screen power dips: times (s) at which the grid toggles off, on, off, on... Always ends lit.
@@ -35,6 +46,9 @@ const WAVE_FLAVOR = [
   'THEY SMELL YOU', 'STAY IN THE LIGHT', 'NO ONE IS COMING', 'KEEP MOVING', 'AIM FOR THE HEAD',
   'THE NIGHT IS LONG', 'HOLD THE LINE', 'DONT GET CORNERED',
 ];
+
+// When a light dies as the power goes, 0..1.
+const lampFuse = (l) => ((l.x * 7 + l.y * 13) % 97) / 97;
 
 class SpatialGrid {
   constructor(w, h, cell) {
@@ -71,10 +85,14 @@ export class Game {
     this.input = input;
     this.map = new CityMap(7);
     this.lighting = new Lighting();
+    this.weather = new Weather(this.map);
     this.decals = new Decals(this.map.pw, this.map.ph);
     this.particles = new Particles(this.decals);
     this.grid = new SpatialGrid(this.map.pw, this.map.ph, 32);
     this._sepQ = [];
+    this._hitQ = [];
+    [this.maskBuf, this.maskCtx] = makeCanvas(OUTLINE_SIZE, OUTLINE_SIZE);
+    [this.outlineBuf, this.outlineCtx] = makeCanvas(OUTLINE_SIZE, OUTLINE_SIZE);
     this.cam = { x: this.map.spawn.x - VIEW_W / 2, y: this.map.spawn.y - VIEW_H / 2, shake: 0 };
     this.time = 0;
     this.hurtFlash = 0;
@@ -89,6 +107,7 @@ export class Game {
     this.lightsOut = 0; // blackout progress, 0..1
     this.gridDown = false; // title screen power dip
     this.fog = 0; // fog density, 0..1
+    this.weather.reset();
     this.players = [];
     this.cast = []; // survivors in the opening cinematic: drawn and lit, but nobody controls them
     this.cinematic = null;
@@ -108,8 +127,13 @@ export class Game {
     this.waves = new WaveManager(this);
     this.stats = { kills: 0, score: 0, time: 0, bosses: 0 };
     this.bossRef = null;
+    this.falling = []; // bosses in the middle of their death scene: { z, t, next, reward }
+    this.stopT = 0; // freeze left (see hitStop)
+    this.stopGap = 0;
+    this.slowT = 0; // slow motion left
     this.lastDowned = null;
     this.hurtFlash = 0;
+    this.heartT = 0;
     this.slowmo = 1;
   }
 
@@ -296,14 +320,41 @@ export class Game {
     this.cam.shake = Math.min(8, Math.max(this.cam.shake, n));
   }
 
+  // Freeze the action for a split second so a big hit lands. Follows the screen shake setting.
+  hitStop(seconds, force = false) {
+    if (!force && this.stopGap > 0) return;
+    this.stopT = Math.max(this.stopT, seconds * shakeScale());
+    this.stopGap = STOP_GAP;
+  }
+
+  // How much of a frame the world gets: nearly none in a freeze, a third in slow motion.
+  worldTime(dt) {
+    this.stopGap = Math.max(0, this.stopGap - dt);
+    if (this.stopT > 0) {
+      this.stopT -= dt;
+      return dt * 0.05;
+    }
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      return dt * 0.35;
+    }
+    return dt;
+  }
+
+  // Phones that can: a short buzz.
+  buzz(pattern) {
+    if (this.ui.touch && settings.vibration) navigator.vibrate?.(pattern);
+  }
+
   addFlash(x, y, r, life, color) {
     this.flashes.push({ x, y, r, t: life, life, color });
   }
 
-  nearestPlayer(x, y) {
+  // `ok`: optionally, only consider players that pass this test.
+  nearestPlayer(x, y, ok = null) {
     let best = null, bd = Infinity;
     for (const p of this.players) {
-      if (!p.alive) continue;
+      if (!p.alive || (ok && !ok(p))) continue;
       const d = dist2(x, y, p.x, p.y);
       if (d < bd) {
         bd = d;
@@ -324,7 +375,7 @@ export class Game {
     const boss = z.def.boss;
     if (boss && this.state !== 'title') {
       this.bossRef = z;
-      this.ui.banner(z.def.name, boss.arrives, z.type === 'brood' ? '#c8f05a' : '#ff4a3a');
+      this.ui.banner(z.def.name, boss.arrives, z.type === 'brood' ? '#c8f05a' : '#ff4a3a', true);
       this.sfx.play('roar', 1);
       this.shake(5);
     }
@@ -451,7 +502,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ special guns
-  // Tesla gun: arcs to the nearest zombie in front of the muzzle, then jumps to up to 3 more.
+  // Tesla gun: arcs to the nearest zombie in front of the muzzle, then jumps to up to 3 more
+  // (over cars, but not through walls).
   teslaShot(owner, x, y, a, dmg, range) {
     let best = null, bd = range * range;
     for (const z of this.zombiesNear(x, y, range)) {
@@ -461,7 +513,7 @@ export class Game {
       if (d >= bd) continue;
       let da = Math.atan2(dy, dx) - a;
       da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > 0.6 || !this.map.los(x, y, z.x, z.y - z.bodyOff)) continue;
+      if (Math.abs(da) > 0.6 || !this.map.clearShot(x, y, z.x, z.aimY)) continue;
       bd = d;
       best = z;
     }
@@ -484,7 +536,7 @@ export class Game {
       for (const o of this.zombiesNear(cur.x, cur.y, 60)) {
         if (o.dead || hit.has(o.id)) continue;
         const d = dist2(cur.x, cur.y, o.x, o.y);
-        if (d < nd) {
+        if (d < nd && this.map.los(cur.x, cur.y, o.x, o.y)) {
           nd = d;
           next = o;
         }
@@ -508,7 +560,7 @@ export class Game {
 
   // The flare a zombie should chase instead of a player, if any. Bosses can't be fooled.
   lureFor(z) {
-    if (z.def.boss) return null;
+    if (z.def.boss || z.type === 'lurker') return null; // ...and Lurkers hate the light
     let best = null, bd = LURE_R * LURE_R;
     for (const t of this.throwables) {
       if (!t.lure || t.dead) continue;
@@ -640,7 +692,7 @@ export class Game {
       for (const o of this.zombiesNear(cur.x, cur.y, 75)) {
         if (o.dead || hit.has(o.id)) continue;
         const d = dist2(cur.x, cur.y, o.x, o.y);
-        if (d < bd) {
+        if (d < bd && this.map.los(cur.x, cur.y, o.x, o.y)) {
           bd = d;
           best = o;
         }
@@ -686,9 +738,12 @@ export class Game {
     const boss = z.def.boss;
     this.particles.gibs(z.x, z.y - z.bodyOff, boss ? 24 : 5, pal);
     this.particles.blood(z.x, z.y - z.bodyOff, rand(0, TAU), 10, pal, 90);
-    this.decals.blood(z.x, z.y, boss ? 18 : z.r + 3, pal);
-    z.ragdoll(this.particles);
-    this.sound('zdie', z.x, z.y, 0.8);
+    if (!boss) {
+      this.decals.blood(z.x, z.y, z.r + 3, pal);
+      z.ragdoll(this.particles);
+      this.sound('zdie', z.x, z.y, 0.8);
+      if (z.type === 'brute') this.hitStop(0.045);
+    }
 
     if (z.type === 'bloater') {
       this.explode(z.x, z.y - 4, 44, 40 * (this.waves.scale?.dmg || 1), null, { hurtPlayers: true, acid: true, from: z.type });
@@ -697,19 +752,76 @@ export class Game {
       // the HUD bar moves on to the next boss still standing, if any
       if (this.bossRef === z) this.bossRef = this.zombies.find((o) => o.def.boss && !o.dead) || null;
       if (this.state !== 'title') this.stats.bosses++;
-      this.shake(8);
-      this.explode(z.x, z.y - 8, 50, 60, null, { visualOnly: true });
-      this.ui.banner(boss.slain, `+${Math.round(z.def.score * (1 + wave * 0.1))}`, '#ffd24a');
-      // with no Broodmother left, her unhatched eggs burst
+      // it doesn't just drop: see updateFalling
+      this.falling.push({ z, t: 0, next: 0, reward: Math.round(z.def.score * (1 + wave * 0.1)) });
+      this.shake(5);
+      this.hitStop(0.12, true);
+      this.sound('bossdie', z.x, z.y);
+      // with no Broodmother left, her unhatched eggs burst, and so do any still in the air
       if (z.type === 'brood' && !this.zombies.some((o) => o.type === 'brood' && !o.dead)) {
         for (const e of this.zombies) if (e.type === 'egg') this.killZombie(e, owner);
+        for (const s of this.enemyShots) {
+          if (s.kind !== 'egg' || s.dead) continue;
+          s.dead = true;
+          this.particles.gibs(s.x, s.y - s.z, 8, ACID);
+        }
       }
-      this.spawnPickup('maxammo', z.x, z.y);
-      this.spawnPickup('health', z.x + 8, z.y);
-      this.spawnPickup('health', z.x - 8, z.y);
       return;
     }
     if (counts) this.rollDrop(z);
+  }
+
+  // A boss's last moments: it staggers and swells while light breaks out of it, then bursts, lights up
+  // the whole street and leaves its loot.
+  updateFalling(dt) {
+    for (const f of this.falling) {
+      const { z } = f;
+      f.t += dt;
+      const k = Math.min(1, f.t / BOSS_FALL);
+      const pal = ACID_BLOOD.has(z.type) ? ACID : undefined;
+      z.flash = Math.sin(f.t * f.t * 26) > 0.4 ? 1 : 0; // blinks faster and faster
+      Object.assign(z.pose, {
+        ox: rand(-1, 1) * (1 + k * 2.5), oy: -k * 2, rot: Math.sin(f.t * 9) * 0.13, sx: 1 + k * 0.22 + rand(-0.03, 0.03), sy: 1 + k * 0.12 - Math.abs(Math.sin(f.t * 5)) * 0.08,
+      });
+      f.next -= dt;
+      if (f.next <= 0 && k < 1) {
+        // spurts from all over, closer and closer together
+        f.next = 0.2 - k * 0.13;
+        const x = z.x + rand(-z.r, z.r), y = z.y - rand(0, z.bodyOff * 2);
+        this.particles.gibs(x, y, 3, pal);
+        this.particles.blood(x, y, rand(0, TAU), 6, pal, 110);
+        this.addFlash(x, y, 34 + k * 40, 0.14, BOSS_RIM[z.type]);
+        this.shake(1.5 + k * 2.5);
+        this.sound('splat', x, y, 0.5);
+      }
+      if (k < 1) continue;
+      f.done = true;
+      this.burstBoss(z, f.reward, pal);
+    }
+    this.falling = this.falling.filter((f) => !f.done);
+  }
+
+  burstBoss(z, reward, pal) {
+    const y = z.y - z.bodyOff;
+    this.explode(z.x, z.y - 8, 64, 0, null, { visualOnly: true });
+    this.particles.gibs(z.x, y, 40, pal, 2);
+    this.particles.blood(z.x, y, 0, 30, pal, 160);
+    for (let i = 0; i < 5; i++) this.decals.blood(z.x + rand(-26, 26), z.y + rand(-16, 16), rand(8, 18), pal);
+    this.particles.ring(z.x, z.y, 120, BOSS_RIM[z.type], 0.6);
+    this.particles.ring(z.x, z.y, 80, '#ffffff', 0.4);
+    this.addFlash(z.x, y, 300, 0.9, BOSS_RIM[z.type]);
+    this.addFlash(z.x, y, 120, 0.25, '#ffe6c0');
+    z.hitAx = z.facing > 0 ? -1 : 1;
+    z.ragdoll(this.particles);
+    this.shake(8);
+    this.hitStop(0.14, true);
+    if (shakeScale() > 0) this.slowT = 0.7;
+    this.buzz([60, 40, 140]);
+    this.sound('slam', z.x, z.y);
+    this.ui.banner(z.def.boss.slain, `+${reward}`, '#ffd24a', true);
+    this.spawnPickup('maxammo', z.x, z.y);
+    this.spawnPickup('health', z.x + 8, z.y);
+    this.spawnPickup('health', z.x - 8, z.y);
   }
 
   rollDrop(z) {
@@ -744,6 +856,7 @@ export class Game {
   }
 
   explode(x, y, r, dmg, owner, o = {}) {
+    const kills = this.stats.kills;
     if (!o.visualOnly) {
       for (const z of this.zombiesNear(x, y, r + 16)) {
         if (z.dead) continue;
@@ -772,11 +885,16 @@ export class Game {
       this.decals.blood(x, y + 4, 14, ACID);
       this.addFlash(x, y, r * 2.2, 0.3, '#9aff4a');
     } else {
-      this.particles.explosion(x, y, r);
+      this.particles.explosion(x, y, r, !!o.small);
       this.decals.scorch(x, y + 3, r * 0.8);
       this.addFlash(x, y, r * 2.6, 0.3, '#ffa04a');
     }
     this.shake(o.small ? 2 : 6);
+    // the more it takes with it, the harder it lands
+    const took = this.stats.kills - kills;
+    if (took >= 3) this.hitStop(Math.min(0.09, 0.03 + took * 0.01));
+    else if (took && !o.small) this.hitStop(0.035);
+    if (!o.small && !o.visualOnly) this.buzz(25);
     this.sound('explosion', x, y, o.small ? 0.45 : 1);
   }
 
@@ -810,6 +928,7 @@ export class Game {
     this.particles.smoke(b.x, b.y, 10);
     this.decals.scorch(b.x, b.y + 4, 22);
     this.shake(8);
+    this.buzz(60);
     this.sound('slam', b.x, b.y);
   }
 
@@ -825,7 +944,7 @@ export class Game {
         this.updateCinematic(dt);
         break;
       case 'playing':
-        this.updateWorld(dt);
+        this.updateWorld(this.worldTime(dt));
         break;
       case 'dying':
         this.dyingT -= dt;
@@ -905,13 +1024,17 @@ export class Game {
       for (const p of this.players) p.update(dt);
       this.leash();
       this.updateRevives(dt);
-      if (this.state === 'playing') this.waves.update(dt);
+      if (this.state === 'playing') {
+        this.waves.update(dt);
+        this.updateHeartbeat(dt);
+      }
     }
     for (const z of this.zombies) if (!z.dead) z.update(dt);
     this.zombies = this.zombies.filter((z) => !z.dead);
     this.rebuildGrid();
     this.separate();
     this.collidePlayers();
+    for (const p of this.players) this.map.keepOut(p);
     this.updateBullets(dt);
     this.updateEnemyShots(dt);
     this.updateThrowables(dt);
@@ -920,9 +1043,11 @@ export class Game {
     this.updatePickups(dt);
     this.updateWeaponDrops(dt);
     this.updateFires(dt);
+    this.updateFalling(dt);
     this.particles.update(dt);
     this.updateFlashes(dt);
     this.updateCamera(dt);
+    this.weather.update(dt, this);
     this.tracker.update(dt, this);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
   }
@@ -979,7 +1104,8 @@ export class Game {
       }
     }
     for (const z of this.zombies) {
-      if (this.map.resolveCircle(z) && !z.target) z.wanderA = rand(0, TAU);
+      this.map.resolveCircle(z);
+      this.map.keepOut(z);
       if (!Number.isFinite(z.x + z.y)) z.dead = true; // never let a NaN poison the horde
     }
   }
@@ -1022,6 +1148,16 @@ export class Game {
     }
     this.map.resolveCircle(a);
     this.map.resolveCircle(b);
+  }
+
+  // A heartbeat while a survivor is close to going down: faster and louder the worse it gets.
+  updateHeartbeat(dt) {
+    let low = 1;
+    for (const p of this.players) if (p.alive) low = Math.min(low, p.hp / p.maxHp / LOW_HP);
+    this.heartT = low < 1 ? this.heartT - dt : 0;
+    if (low >= 1 || this.heartT > 0) return;
+    this.heartT = 0.6 + low * 0.5;
+    this.sfx.play('heart', 1 - low * 0.5);
   }
 
   updateRevives(dt) {
@@ -1075,7 +1211,7 @@ export class Game {
         }
         b.x = nx;
         b.y = ny;
-        for (const z of this.zombiesNear(b.x, b.y, 18)) {
+        for (const z of this.grid.query(b.x, b.y, HIT_REACH, this._hitQ)) {
           if (z.dead || b.hit.has(z.id)) continue;
           if (dist2(b.x, b.y, z.x, z.y - z.bodyOff) < (z.r + 2.5) ** 2) {
             this.bulletHit(b, z);
@@ -1133,6 +1269,7 @@ export class Game {
 
   updateEnemyShots(dt) {
     for (const s of this.enemyShots) {
+      if (s.dead) continue;
       s.vz -= G * dt;
       s.z += s.vz * dt;
       s.x += s.vx * dt;
@@ -1285,7 +1422,7 @@ export class Game {
       for (const z of this.zombiesNear(gx, gy, tu.range)) {
         if (z.dead) continue;
         const d = dist2(gx, gy, z.x, z.y - z.bodyOff);
-        if (d < bd && this.map.los(gx, gy, z.x, z.y - z.bodyOff)) {
+        if (d < bd && this.map.clearShot(gx, gy, z.x, z.aimY)) {
           bd = d;
           best = z;
         }
@@ -1294,7 +1431,7 @@ export class Game {
         tu.cd = 0.15;
         continue;
       }
-      tu.aim = Math.atan2(best.y - best.bodyOff - gy, best.x - gx);
+      tu.aim = Math.atan2(best.aimY - gy, best.x - gx);
       const mx = gx + Math.cos(tu.aim) * 7, my = gy + Math.sin(tu.aim) * 7;
       this.addBullet({
         x: mx, y: my, a: tu.aim + rand(-0.05, 0.05), speed: 440, dmg: 9 * tu.owner.dmgMul(), range: tu.range + 20,
@@ -1371,11 +1508,20 @@ export class Game {
       } else {
         if (Math.random() < dt * 8) this.particles.add({ type: 'spark', x: pool.x + rand(-pool.r, pool.r) * 0.7, y: pool.y + rand(-4, 4), vy: -8, life: 0.5, color: '#9aff4a', add: true });
         for (const p of this.players) {
-          if (p.alive && dist2(p.x, p.y, pool.x, pool.y) < pool.r * pool.r) p.hurt(pool.dps * 0.6, pool);
+          // what counts is where your feet are, and only the oval you can see
+          if (p.alive && dist2(p.x, (p.y + 2) / ACID_FLAT, pool.x, pool.y / ACID_FLAT) < pool.r * pool.r) p.hurt(pool.dps * 0.6, pool);
         }
       }
     }
     this.pools = this.pools.filter((p) => p.t > 0);
+  }
+
+  // Would this pickup do anything for p? If not, it's left for a teammate, or for later.
+  canUse(p, type) {
+    if (type === 'flare') return p.flares < MAX_FLARES;
+    if (type === 'health') return p.hp < p.maxHp - 1;
+    if (type === 'ammo') return !!p.weapons[1] && p.weapons[1].reserve < p.weapons[1].maxReserve();
+    return true;
   }
 
   updatePickups(dt) {
@@ -1384,9 +1530,8 @@ export class Game {
       const k = Math.exp(-6 * dt);
       pk.vx *= k;
       pk.vy *= k;
-      const p = this.nearestPlayer(pk.x, pk.y);
-      // a player whose flare slot is full leaves the flare on the ground
-      if (p && (pk.type !== 'flare' || p.flares < MAX_FLARES)) {
+      const p = this.nearestPlayer(pk.x, pk.y, (o) => this.canUse(o, pk.type));
+      if (p) {
         const dx = p.x - pk.x, dy = p.y - pk.y;
         const d = Math.hypot(dx, dy) || 1;
         if (pk.magnet || d < p.stats.pickupRadius * 1.8) {
@@ -1457,8 +1602,9 @@ export class Game {
     if (ps.length === 1 && ps[0].alive && ps[0].intent) {
       const p = ps[0];
       const look = p.intent.useCursor ? Math.min(p.aimDist, 200) * 0.2 : 20;
-      tx += Math.cos(p.aim) * look;
-      ty += Math.sin(p.aim) * look * 0.8;
+      const a = p.light ?? p.aim;
+      tx += Math.cos(a) * look;
+      ty += Math.sin(a) * look * 0.8;
     }
     const gx = clamp(tx - VIEW_W / 2, 0, this.map.pw - VIEW_W);
     const gy = clamp(ty - VIEW_H / 2, 0, this.map.ph - VIEW_H);
@@ -1476,7 +1622,7 @@ export class Game {
   render() {
     const g = this.ctx;
     const map = this.map;
-    const sh = this.cam.shake;
+    const sh = this.state === 'paused' || this.state === 'upgrade' ? 0 : this.cam.shake; // the shake only fades while the game runs
     const cx = Math.round(clamp(this.cam.x + (sh ? rand(-sh, sh) : 0), 0, map.pw - VIEW_W));
     const cy = Math.round(clamp(this.cam.y + (sh ? rand(-sh, sh) : 0), 0, map.ph - VIEW_H));
     this.rcx = cx;
@@ -1484,6 +1630,8 @@ export class Game {
 
     g.drawImage(map.canvas, cx, cy, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
     g.drawImage(this.decals.canvas, cx, cy, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
+    const lit = this.cityLights(cx, cy);
+    this.weather.drawGround(g, cx, cy, [...lit, ...this.map.fires.map((f) => ({ x: f.x - cx, y: f.y - cy, color: '#ff7a2a', k: 0.8 }))]);
     this.drawPools(g, cx, cy);
     this.drawPickups(g, cx, cy);
     this.drawWeaponDrops(g, cx, cy);
@@ -1503,7 +1651,7 @@ export class Game {
 
     for (const p of this.cast) pixEllipse(g, p.x - cx, p.y - cy + 2, 6, 2, 'rgba(0,0,0,0.4)');
 
-    const ents = [...this.zombies, ...this.players, ...this.cast];
+    const ents = [...this.zombies, ...this.falling.map((f) => f.z), ...this.players, ...this.cast];
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw(g, cx, cy);
 
@@ -1512,13 +1660,17 @@ export class Game {
     this.drawThrowables(g, cx, cy);
     this.particles.draw(g, cx, cy);
 
-    this.drawLighting(g, cx, cy);
+    this.weather.drawRain(g, cx, cy);
+
+    this.drawLighting(g, cx, cy, lit);
     if (this.fog > 0) this.drawFog(g, cx, cy);
+    this.weather.drawFlash(g);
     this.particles.drawAdditive(g, cx, cy);
     this.drawBullets(g, cx, cy);
     this.drawBolts(g, cx, cy);
     this.drawShotMarkers(g, cx, cy);
     for (const z of this.zombies) z.drawEyes(g, cx, cy);
+    this.drawOutlines(g, cx, cy);
     this.particles.drawOverlay(g, cx, cy);
     if (this.state !== 'title' && this.state !== 'cinematic') this.drawWorldUI(g, cx, cy);
     this.lighting.drawVignette(g);
@@ -1527,6 +1679,43 @@ export class Game {
       g.fillRect(0, 0, VIEW_W, VIEW_H);
     }
     if (this.state === 'playing') this.drawCrosshairs(g, cx, cy);
+  }
+
+  // A thin outline around each survivor, over the horde and the darkness, so you never lose yourself in
+  // a crowd. Faint when nobody's near, bright when they're all over you.
+  drawOutlines(g, cx, cy) {
+    const half = OUTLINE_SIZE / 2;
+    // bosses get a dim one in their own color, like light catching their edges
+    for (const z of this.zombies) {
+      if (z.def.boss) this.outline(g, z.x - cx, z.y - cy, BOSS_RIM[z.type], 0.4, (m) => z.draw(m, z.x - half, z.y - half));
+    }
+    for (const p of this.players) {
+      if (p.state === 'dead') continue;
+      const color = this.players.length > 1 ? PLAYER_COLORS[p.index] : '#fff3d0';
+      this.outline(g, p.x - cx, p.y - cy, color, clamp(0.3 + p.crowd * 0.15, 0, 0.95), (m) => p.drawBody(m, half, half));
+    }
+  }
+
+  // One-pixel outline of whatever `draw` paints in the middle of a scratch canvas, put at (x, y).
+  outline(g, x, y, color, alpha, draw) {
+    const S = OUTLINE_SIZE, half = S / 2;
+    x = Math.round(x);
+    y = Math.round(y);
+    if (x < -half || y < -half || x > VIEW_W + half || y > VIEW_H + half) return;
+    const { maskBuf, maskCtx: m, outlineBuf, outlineCtx: o } = this;
+    m.clearRect(0, 0, S, S);
+    draw(m);
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(0, 0, S, S);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) o.drawImage(maskBuf, dx, dy);
+    o.globalCompositeOperation = 'source-in';
+    o.fillStyle = color;
+    o.fillRect(0, 0, S, S);
+    o.globalCompositeOperation = 'destination-out';
+    o.drawImage(maskBuf, 0, 0);
+    g.globalAlpha = alpha;
+    g.drawImage(outlineBuf, x - half, y - half);
+    g.globalAlpha = 1;
   }
 
   drawPools(g, cx, cy) {
@@ -1547,7 +1736,7 @@ export class Game {
         g.drawImage(SPR.medstation, Math.round(x) - 4, Math.round(y) - 5);
       } else {
         g.globalAlpha = 0.6 * fade;
-        pixEllipse(g, x, y, p.r, Math.round(p.r * 0.6), '#3f6a14');
+        pixEllipse(g, x, y, p.r, Math.round(p.r * ACID_FLAT), '#3f6a14');
         pixEllipse(g, x - 2, y - 1, p.r - 5, Math.round(p.r * 0.3), '#6f9a24');
         g.globalAlpha = 1;
       }
@@ -1754,17 +1943,54 @@ export class Game {
     g.restore();
   }
 
-  drawLighting(g, cx, cy) {
-    const lights = [], glows = [], cones = [];
-    const t = this.time;
-    const inView = (x, y, m = 80) => x > -m && y > -m && x < VIEW_W + m && y < VIEW_H + m;
+  // The survivor whose flashlight is on (x, y), if any.
+  torchOn(x, y) {
+    const range = this.lightRange();
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const px = p.x, py = p.y - 3, d = Math.hypot(x - px, y - py);
+      if (d > range) continue;
+      const a = Math.atan2(y - py, x - px);
+      if (Math.abs(angleDiff(p.light ?? p.aim, a)) > FLASHLIGHT.spread * 1.1) continue;
+      if (this.map.rayLength(px, py, a, range, this.map.tallNear(px, py, range)) >= d) return p;
+    }
+    return null;
+  }
 
+  // How bright the lamps, signs and fires make it at (x, y), 0..1. Flashlights don't count.
+  glowAt(x, y) {
+    let k = 0;
+    const add = (lx, ly, r, strength) => {
+      const d2 = dist2(x, y, lx, ly);
+      if (d2 < r * r) k = Math.max(k, (1 - Math.sqrt(d2) / r) * strength);
+    };
+    for (const l of this.map.lights) if (this.lampOn(l)) add(l.x, l.y, l.r, l.intensity * 1.2);
+    for (const f of this.map.fires) add(f.x, f.y, 60, 1);
+    for (const p of this.pools) if (p.kind === 'fire') add(p.x, p.y, p.r * 2.3, 1);
+    for (const t of this.throwables) if (t.kind === 'flare') add(t.x, t.y, 92, 1);
+    return k;
+  }
+  // Each light has its own moment to die in a blackout.
+  lampOn(l) {
+    return !l.broken && !(l.flicker && l.off) && !this.gridDown && !(this.lightsOut > lampFuse(l));
+  }
+
+  // How far flashlights reach right now.
+  lightRange() {
+    return FLASHLIGHT.range - this.fog * FLASHLIGHT.fogLoss;
+  }
+
+  // The city's own lights near the screen, as they are this frame (flickering, dying in a blackout...):
+  // [{ x, y, r, intensity, color, alpha, k }], k being how lit it is from 0 to 1.
+  cityLights(cx, cy) {
+    const out = [];
+    const t = this.time;
     for (const l of this.map.lights) {
       const x = l.x - cx, y = l.y - cy;
-      if (l.broken || !inView(x, y, l.r)) continue;
+      if (l.broken || x < -l.r || y < -l.r || x > VIEW_W + l.r || y > VIEW_H + l.r) continue;
       if (this.lightsOut > 0) {
         // each light has its own moment to die, and stutters just before it goes
-        const h = ((l.x * 7 + l.y * 13) % 97) / 97;
+        const h = lampFuse(l);
         if (this.lightsOut > h + 0.12) continue;
         if (this.lightsOut > h && Math.random() < 0.6) continue;
       }
@@ -1776,9 +2002,21 @@ export class Game {
         color = Math.floor(t * 3.5) % 2 ? l.alt : l.color;
         intensity *= 0.7 + 0.3 * Math.abs(Math.sin(t * 11));
       }
-      lights.push({ x, y, r: l.r, intensity });
-      const glowAlpha = l.type === 'siren' ? 0.5 : l.lamp ? 0.13 : 0.3;
-      glows.push({ x, y, r: l.r * 0.9, color, alpha: glowAlpha * ((l.flicker && l.off) || this.gridDown ? 0.1 : 1) });
+      const k = (l.flicker && l.off) || this.gridDown ? 0.1 : 1;
+      // street lamps: a wide pool of warm sodium light
+      out.push({ x, y, r: l.r, intensity, color: l.lamp ? LAMP : color, alpha: (l.type === 'siren' ? 0.5 : 0.3) * k, k, wide: l.lamp, indoors: l.indoors ??= this.map.isIndoors(l.x, l.y) });
+    }
+    return out;
+  }
+
+  drawLighting(g, cx, cy, lit) {
+    const lights = [], glows = [], cones = [];
+    const t = this.time;
+    const inView = (x, y, m = 80) => x > -m && y > -m && x < VIEW_W + m && y < VIEW_H + m;
+
+    for (const l of lit) {
+      lights.push(l);
+      glows.push({ x: l.x, y: l.y, r: l.r * (l.wide ? 1.1 : 0.9), color: l.color, alpha: l.alpha });
     }
     for (const f of this.map.fires) {
       const x = f.x - cx, y = f.y - cy;
@@ -1791,7 +2029,7 @@ export class Game {
       if (p.state === 'dead') continue;
       const x = p.x - cx, y = p.y - cy;
       lights.push({ x, y: y - 2, r: 44 - this.fog * 8, intensity: 0.6 });
-      if (p.alive && p.flashlight !== false) cones.push(buildCone(this.map, p.x, p.y - 3, p.aim, 0.42, 165 - this.fog * 70, cx, cy));
+      if (p.alive && p.flashlight !== false) cones.push(buildCone(this.map, p.x, p.y - 3, p.light ?? p.aim, FLASHLIGHT.spread, this.lightRange(), cx, cy));
       if (p.rage > 0) glows.push({ x, y: y - 6, r: 22, color: '#ff2a2a', alpha: 0.35 });
       for (const d of p.drones) glows.push({ x: d.x - cx, y: d.y - cy, r: 10, color: '#4fb2ff', alpha: 0.4 });
     }
@@ -1815,11 +2053,20 @@ export class Game {
       } else glows.push({ x, y, r: pool.r * 1.4, color: '#8aff4a', alpha: 0.18 * k });
     }
     for (const z of this.zombies) {
+      // bosses never disappear in the dark
+      if (z.def.boss) lights.push({ x: z.x - cx, y: z.y - z.bodyOff - cy, r: 38, intensity: 0.5 });
       if (z.burn > 0) {
         const x = z.x - cx, y = z.y - z.bodyOff - cy;
         lights.push({ x, y, r: 24, intensity: 0.5 });
         glows.push({ x, y, r: 16, color: '#ff8a2a', alpha: 0.3 });
       }
+    }
+    for (const f of this.falling) {
+      // light breaking out of a dying boss, brighter as it goes
+      const k = Math.min(1, f.t / BOSS_FALL), fl = 0.85 + rand(-0.15, 0.15);
+      const x = f.z.x - cx, y = f.z.y - f.z.bodyOff - cy;
+      lights.push({ x, y, r: (40 + k * 70) * fl, intensity: 0.6 + k * 0.4 });
+      glows.push({ x, y, r: (26 + k * 60) * fl, color: BOSS_RIM[f.z.type], alpha: (0.25 + k * 0.5) * fl });
     }
     for (const b of this.bullets) {
       if (b.kind === 'rocket') {
@@ -1857,7 +2104,8 @@ export class Game {
       lights.push({ x, y, r: 16, intensity: 0.55 });
       glows.push({ x, y: y - 3, r: 12, color: col, alpha: 0.3 + 0.1 * Math.sin(t * 6) });
     }
-    this.lighting.render(g, AMBIENT_DARK + this.lightsOut * 0.12, lights, cones, glows);
+    // lightning lifts the dark off the whole street for a moment
+    this.lighting.render(g, (AMBIENT_DARK + this.lightsOut * 0.12) * (1 - this.weather.flash * 0.7), lights, cones, glows);
   }
 
   drawWorldUI(g, cx, cy) {

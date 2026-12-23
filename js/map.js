@@ -159,6 +159,31 @@ function shade(hex, k) {
   return `rgb(${r},${gg},${b})`;
 }
 
+// ------------------------------------------------------------------ light rays
+// Where a ray from (x, y) along (ux, uy) enters and leaves a prop: [enter, exit], or null if it misses.
+// Measured on the art, which is a bit bigger than the collider: a 1px outline, or a tree's leaves.
+function rayRect(x, y, ux, uy, p) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (const [o, u, a, b] of [[x, ux, p.x - 1, p.x + p.w + 1], [y, uy, p.y - 1, p.y + p.h + 1]]) {
+    if (Math.abs(u) < 1e-6) {
+      if (o < a || o > b) return null;
+      continue;
+    }
+    const near = (a - o) / u, far = (b - o) / u;
+    t0 = Math.max(t0, Math.min(near, far));
+    t1 = Math.min(t1, Math.max(near, far));
+  }
+  return t1 > t0 && t0 > 0 ? [t0, t1] : null;
+}
+function rayCircle(x, y, ux, uy, p) {
+  const dx = p.x + p.w / 2 - x, dy = p.y + p.h / 2 - y, r = p.w / 2 + 3;
+  const along = dx * ux + dy * uy;
+  const off2 = dx * dx + dy * dy - along * along;
+  if (off2 >= r * r) return null;
+  const half = Math.sqrt(r * r - off2);
+  return along - half > 0 ? [along - half, along + half] : null;
+}
+
 // ------------------------------------------------------------------ the map
 export class CityMap {
   constructor(seed = 7) {
@@ -207,9 +232,24 @@ export class CityMap {
     return this.isSolidTile(Math.floor(px / S), Math.floor(py / S));
   }
 
+  // Which footstep sound (audio.js) the ground at (x, y) makes.
+  stepSound(px, py) {
+    const t = this.tileAt(Math.floor(px / S), Math.floor(py / S));
+    return t === T.GRASS ? 'stepgrass' : this.isIndoors(px, py) ? 'stepwood' : 'step';
+  }
+  isIndoors(px, py) {
+    const t = this.tileAt(Math.floor(px / S), Math.floor(py / S));
+    return t === T.WOOD || t === T.CHECKER;
+  }
+  // Can puddles form on tile i? (Not indoors, and grass soaks it up.)
+  holdsWater(i) {
+    return [T.ASPHALT, T.SIDEWALK, T.LOT, T.PATH].includes(this.tiles[i]);
+  }
+
   // ---------------------------------------------------------------- props
+  // `tall`: high enough to block a flashlight, so it casts a shadow (see rayLength); `round` for a round one.
   addProp(x, y, w, h, draw, opts = {}) {
-    const p = { x, y, w, h, blocksBullets: opts.blocksBullets ?? true, nav: opts.nav ?? true, kind: opts.kind || 'prop' };
+    const p = { tall: !!opts.tall, round: !!opts.round, x, y, w, h, blocksBullets: opts.blocksBullets ?? true, nav: opts.nav ?? true, kind: opts.kind || 'prop' };
     this.props.push(p);
     if (draw) this.drawOps.push({ y: y + h, fn: draw });
     return p;
@@ -232,7 +272,7 @@ export class CityMap {
       g.fillStyle = 'rgba(0,0,0,0.35)';
       g.fillRect(px + 2, py + 3, img.width, img.height);
       g.drawImage(img, px, py);
-    }, { kind });
+    }, { kind, tall: true });
     if (kind === 'police') {
       const cx = px + img.width / 2;
       const cy = py + img.height / 2;
@@ -279,7 +319,7 @@ export class CityMap {
     // dumpster tucked beside the building
     const dx = (lot.x + 1) * S;
     const dy = (lot.y + lot.h) * S + 3;
-    this.addProp(dx, dy, 22, 11, (g) => drawDumpster(g, dx, dy, style === 'office' ? '#2f5a3a' : '#2f3f6a'));
+    this.addProp(dx, dy, 22, 11, (g) => drawDumpster(g, dx, dy, style === 'office' ? '#2f5a3a' : '#2f3f6a'), { tall: true });
   }
 
   buildInteriorShell(lot, floor, doors) {
@@ -364,7 +404,7 @@ export class CityMap {
       g.fillStyle = '#ffcf5a'; g.fillRect(jx + 2, jy + 2, 8, 3);
       g.fillStyle = '#5fe0ff'; g.fillRect(jx + 2, jy + 6, 8, 1);
       g.fillStyle = '#ff5fb0'; g.fillRect(jx + 2, jy + 8, 8, 1);
-    });
+    }, { tall: true });
     this.addLight((x + 1) * S + 8, (y + 13) * S + 6, 22, '#c87bff', 0.35);
     this.addLight((x + 5) * S, (y + 6) * S, 62, '#dfe8ff', 0.5, { flicker: true });
     this.addLight((x + 11) * S, (y + 10) * S, 56, '#dfe8ff', 0.45);
@@ -467,7 +507,7 @@ export class CityMap {
     // trees
     for (const [tx, ty] of [[3, 3], [12, 3], [3, 12], [12, 12], [4.5, 10], [11, 5.5], [13.5, 10]]) {
       const cx = Math.round((x + tx) * S), cy = Math.round((y + ty) * S);
-      this.addProp(cx - 9, cy - 9, 18, 18, (g) => drawTree(g, cx, cy, this.rng), { blocksBullets: false });
+      this.addProp(cx - 9, cy - 9, 18, 18, (g) => drawTree(g, cx, cy, this.rng), { blocksBullets: false, tall: true, round: true });
     }
     // benches
     for (const [tx, ty] of [[4, 6.4], [10, 9.8]]) {
@@ -517,7 +557,7 @@ export class CityMap {
       g.fillStyle = '#d9c9a0'; g.fillRect(bx, by, 16, 14);
       g.fillStyle = '#b8322c'; g.fillRect(bx, by, 16, 3);
       g.fillStyle = '#18222e'; g.fillRect(bx + 3, by + 5, 10, 5);
-    });
+    }, { tall: true });
     for (const [tx, ty, lit] of [[2, 7.5, true], [3, 8.3, false], [9, 7.2, false]]) {
       const qx = Math.round((x + tx) * S), qy = Math.round((y + ty) * S);
       this.addProp(qx, qy, 9, 9, (g) => drawBarrel(g, qx, qy, lit));
@@ -648,6 +688,8 @@ export class CityMap {
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (this.inBounds(tx, ty)) this.propGrid[this.idx(tx, ty)].push(p);
     }
 
+    this.tallProps = this.props.filter((p) => p.tall);
+
     // Walkable for navigation: not solid and tile center not covered by a prop.
     this.walk = new Uint8Array(N);
     for (let ty = 0; ty < this.h; ty++) {
@@ -688,9 +730,10 @@ export class CityMap {
   }
 
   // Push a circle entity (x, y, r) out of solid tiles and props. Returns true if it collided.
+  // `solidR`: a smaller radius against the city only, so bosses fit through the gaps the flow field uses.
   resolveCircle(e) {
     let hit = false;
-    const r = e.r;
+    const r = e.solidR ?? e.r;
     for (let pass = 0; pass < 2; pass++) {
       const tx0 = Math.floor((e.x - r) / S), tx1 = Math.floor((e.x + r) / S);
       const ty0 = Math.floor((e.y - r) / S), ty1 = Math.floor((e.y + r) / S);
@@ -718,38 +761,96 @@ export class CityMap {
     return hit;
   }
 
+  // Move a circle by (dx, dy) without going through anything, and return true if it hit something. Done
+  // in small steps: on a slow device a dash covers more ground per frame than a wall is thick.
+  moveCircle(e, dx, dy) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
+    let hit = false;
+    for (let i = 0; i < steps; i++) {
+      e.x += dx / steps;
+      e.y += dy / steps;
+      if (this.resolveCircle(e)) hit = true;
+    }
+    return hit;
+  }
+
+  // Safety net for anything that still ends up inside a wall (shoved there by a boss, say): back to the
+  // last place it stood. From in there it could never be reached, and the wave would never end.
+  keepOut(e) {
+    if (!this.isSolidAt(e.x, e.y)) {
+      e.okX = e.x;
+      e.okY = e.y;
+    } else if (e.okX !== undefined) {
+      e.x = e.okX;
+      e.y = e.okY;
+    }
+  }
+
   // Does a bullet at (x, y) hit something solid?
   bulletBlocked(x, y) {
-    if (this.isSolidAt(x, y)) return true;
+    return this.isSolidAt(x, y) || this.propAt(x, y, true);
+  }
+
+  // Is there a prop at (x, y)? `cover`: only count the ones that stop bullets (trees don't).
+  propAt(x, y, cover = false) {
     const tx = Math.floor(x / S), ty = Math.floor(y / S);
-    if (!this.inBounds(tx, ty)) return true;
+    if (!this.inBounds(tx, ty)) return false;
     for (const p of this.propGrid[ty * this.w + tx]) {
-      if (p.blocksBullets && x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
+      if ((p.blocksBullets || !cover) && x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
     }
     return false;
   }
 
+  // Three kinds of straight line from one point to another. los: no walls in the way (you can see
+  // over a car). clearShot: nothing that would stop a bullet. clearPath: nothing to walk into.
   los(x0, y0, x1, y1) {
+    return this.lineClear(x0, y0, x1, y1, (x, y) => this.isSolidAt(x, y));
+  }
+  clearShot(x0, y0, x1, y1) {
+    // a target pressed up against a prop can still be hit, so props right next to it don't count
+    const near = 6 * 6;
+    return this.lineClear(x0, y0, x1, y1, (x, y) =>
+      this.isSolidAt(x, y) || ((x - x1) ** 2 + (y - y1) ** 2 > near && this.propAt(x, y, true)));
+  }
+  clearPath(x0, y0, x1, y1) {
+    return this.lineClear(x0, y0, x1, y1, (x, y) => this.isSolidAt(x, y) || this.propAt(x, y));
+  }
+
+  lineClear(x0, y0, x1, y1, blocked) {
     const d = Math.hypot(x1 - x0, y1 - y0);
     const steps = Math.ceil(d / 6);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      if (this.isSolidAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+      if (blocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
     }
     return true;
   }
 
-  // Distance a light ray travels before hitting a solid tile.
-  rayLength(x, y, ang, max) {
-    const dx = Math.cos(ang) * 3, dy = Math.sin(ang) * 3;
-    let d = 0;
-    while (d < max) {
-      x += dx;
-      y += dy;
-      d += 3;
-      if (this.isSolidAt(x, y)) return d;
+  // The tall props a light at (x, y) could reach, for rayLength. One it's right on top of doesn't count:
+  // you're pressed up against it, so it's under your light and not in its way.
+  tallNear(x, y, range) {
+    return this.tallProps.filter((p) => {
+      const dx = Math.max(p.x - x, 0, x - p.x - p.w), dy = Math.max(p.y - y, 0, y - p.y - p.h);
+      return dx * dx + dy * dy < range * range && !(dx < 1 && dy < 1);
+    });
+  }
+
+  // How far a light ray reaches. A wall is lit a little way in. A tall prop (from tallNear) is lit right
+  // up to its far edge and no further, so its shadow starts exactly where it ends.
+  rayLength(x, y, ang, max, tall) {
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    let enter = Infinity, exit = 0;
+    for (const p of tall) {
+      const hit = p.round ? rayCircle(x, y, ux, uy, p) : rayRect(x, y, ux, uy, p);
+      if (hit && hit[0] < enter) [enter, exit] = hit;
     }
-    return max;
+    let d = 0;
+    const end = enter < max ? Math.min(max, exit) : max;
+    while (d < end) {
+      d += 3;
+      if (this.isSolidAt(x + ux * d, y + uy * d)) return d + 6;
+    }
+    return enter < max ? exit : max + 6;
   }
 
   // ---------------------------------------------------------------- navigation (flow field)
@@ -763,7 +864,14 @@ export class CityMap {
       if (!this.inBounds(tx, ty)) continue;
       const i = this.idx(tx, ty);
       dist[i] = 0;
-      heap.push(i, 0);
+      // next to a thin prop, only start from the player's own side of it
+      const open = walk[i] ? [] : this.openNeighbors(s.x, s.y);
+      if (!open.length) heap.push(i, 0);
+      for (const [j, c] of open) {
+        if (c >= dist[j]) continue;
+        dist[j] = c;
+        heap.push(j, c);
+      }
     }
     while (heap.size) {
       const i = heap.pop();
@@ -803,6 +911,38 @@ export class CityMap {
       }
       next[i] = bi;
     }
+  }
+
+  // Walkable tiles around (x, y) that can be reached in a straight line: [index, cost] pairs.
+  openNeighbors(x, y) {
+    const tx = Math.floor(x / S), ty = Math.floor(y / S);
+    const out = [];
+    for (const [dx, dy, c] of DIRS) {
+      const nx = tx + dx, ny = ty + dy;
+      if (!this.inBounds(nx, ny)) continue;
+      const j = this.idx(nx, ny);
+      if (this.walk[j] && this.clearPath(x, y, nx * S + 8, ny * S + 8)) out.push([j, c]);
+    }
+    return out;
+  }
+
+  // The tile to walk to next from (x, y), or -1 to head straight for the player.
+  nextStep(x, y) {
+    const i = this.idx(Math.floor(x / S), Math.floor(y / S));
+    if (this.walk[i]) {
+      // look two tiles ahead for smoother paths
+      const n = this.next[i];
+      return n >= 0 && this.next[n] >= 0 ? this.next[n] : n;
+    }
+    // a tile partly covered by a prop: its own `next` may be on the far side, so pick one we can reach
+    let best = -1, bd = Infinity;
+    for (const [j, c] of this.openNeighbors(x, y)) {
+      if (this.dist[j] + c < bd) {
+        bd = this.dist[j] + c;
+        best = j;
+      }
+    }
+    return best >= 0 ? best : this.next[i];
   }
 
   // ---------------------------------------------------------------- baking the background

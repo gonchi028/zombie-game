@@ -10,8 +10,8 @@ export const SPECIAL_EVERY = 3;
 // and never the same one twice in a row. Surviving one pays a double clear bonus.
 export const SPECIALS = {
   blackout: {
-    name: 'BLACKOUT', sub: 'THE POWER IS OUT', color: '#9aa8ff', from: 3,
-    desc: 'The street lights die. Only flashlights, fire and glowing eyes cut the dark.',
+    name: 'BLACKOUT', sub: 'THE POWER IS OUT', color: '#9aa8ff', from: 3, lurkers: 2.5,
+    desc: 'The street lights die. Only flashlights, fire and glowing eyes cut the dark. From wave 7, Lurkers come out in numbers.',
   },
   rush: {
     name: 'THE RUSH', sub: 'THEY ARE FAST. KEEP MOVING', color: '#ff7a4a', from: 3,
@@ -50,6 +50,7 @@ function mix(n) {
     brute: n >= 4 ? Math.min(0.2, 0.04 + n * 0.012) : 0,
     spitter: n >= 4 ? Math.min(0.18, 0.05 + n * 0.01) : 0,
     bloater: n >= 6 ? Math.min(0.16, 0.04 + n * 0.01) : 0,
+    lurker: n >= 7 ? Math.min(0.16, 0.03 + n * 0.01) : 0,
   };
 }
 
@@ -95,7 +96,8 @@ export class WaveManager {
     const sp = SPECIALS[this.special] || {};
     const base = (10 + n * 5 + n * n * 0.25) * (players > 1 ? 1.5 : 1);
     const count = Math.max(6, Math.min(180, Math.round(base * (sp.count || 1))));
-    const weights = sp.mix || mix(n);
+    const weights = { ...(sp.mix || mix(n)) };
+    if (weights.lurker) weights.lurker *= sp.lurkers || 1;
     const types = Object.keys(weights).filter((t) => weights[t] > 0);
     const queue = [];
     for (let i = 0; i < count; i++) queue.push(weightedPick(types, (t) => weights[t]));
@@ -114,6 +116,7 @@ export class WaveManager {
       speed: Math.min(1.35, 1 + (n - 1) * 0.025),
       dmg: 1 + (n - 1) * 0.06,
     };
+    this.game.weather.nextWave(n, this.special, this.isBossWave);
   }
 
   update(dt) {
@@ -138,7 +141,7 @@ export class WaveManager {
           }
         }
       }
-      if (!this.queue.length && alive === 0) {
+      if (!this.queue.length && alive === 0 && !game.falling.length) {
         this.state = 'cleared';
         this.timer = 2.4;
         game.onWaveCleared();

@@ -71,6 +71,7 @@ export class Player {
     this.slot = 0;
     this.nearDrop = null; // weapon drop in reach that needs a button press to swap for
     this.aim = 0;
+    this.light = null; // where the flashlight points, when that's not where the gun does (touch controls)
     this.aimDist = 60;
     this.facing = 1;
     this.anim = 0;
@@ -95,6 +96,7 @@ export class Player {
     this.lastHit = null; // hitCause() of the latest hit
     this.downedBy = null; // ...and of the hit that put you down
     this.recoilKick = 0;
+    this.crowd = 0; // how many zombies are on top of you, smoothed (the outline gets stronger, see game.js)
     this.intent = null;
     this.firing = false;
     // animation
@@ -196,6 +198,9 @@ export class Player {
     this.recoilKick = Math.max(0, this.recoilKick - dt * 30);
     this.updatePose(dt);
     if (this.state === 'dead') return;
+    let close = 0;
+    for (const z of game.zombiesNear(this.x, this.y, 24)) if (!z.dead && dist2(this.x, this.y, z.x, z.y) < 24 * 24) close++;
+    this.crowd += (close - this.crowd) * Math.min(1, dt * 6);
 
     if (this.state === 'downed') {
       this.bleed -= dt;
@@ -216,6 +221,7 @@ export class Player {
     this.newGunT = Math.max(0, this.newGunT - dt);
 
     if (o.aim !== null) this.aim = o.aim;
+    this.light = o.look;
     this.aimDist = o.aimDist;
     this.facing = Math.cos(this.aim) >= 0 ? 1 : -1;
 
@@ -253,7 +259,7 @@ export class Player {
       const fi = this.frameIndex();
       game.particles.afterimage(this.x, this.y + 3, this.facing > 0 ? set.frames[fi] : set.flipped[fi], this.pose);
       if (this.stats.dashDmg > 0) {
-        for (const z of game.zombiesNear(this.x, this.y, 14)) {
+        for (const z of game.zombiesNear(this.x, this.y, 24)) {
           if (this.dashHit.has(z.id)) continue;
           if (dist2(this.x, this.y, z.x, z.y) < (z.r + this.r + 4) ** 2) {
             this.dashHit.add(z.id);
@@ -266,9 +272,7 @@ export class Player {
       this.vx += (mx * speed - this.vx) * k;
       this.vy += (my * speed - this.vy) * k;
     }
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    game.map.resolveCircle(this);
+    game.map.moveCircle(this, this.vx * dt, this.vy * dt);
     const sp = Math.hypot(this.vx, this.vy);
     this.anim += dt * (sp > 8 ? 8 + sp * 0.04 : 0);
     if (sp <= 8) this.anim = 0;
@@ -331,10 +335,13 @@ export class Player {
         const take = def.infinite ? need : Math.min(need, w.reserve);
         w.ammo += take;
         if (!def.infinite) w.reserve -= take;
+        this.game.sound('reloaded', this.x, this.y, 0.7);
       }
     }
     if (def.spinup) w.spin = clamp(w.spin + (fireHeld ? dt / def.spinup : -dt / def.spinup), 0, 1);
-    w.cd -= dt;
+    // At most one frame of time carries over to the next shot, which keeps the fire rate exact. Without
+    // the limit, holding fire through a reload or a spin-up would save up shots and fire them all at once.
+    w.cd = Math.max(w.cd - dt, -dt);
     this.firing = false;
     if (!fireHeld) {
       if (w.cd < 0) w.cd = 0;
@@ -422,6 +429,7 @@ export class Player {
     game.hurtFlash = Math.max(game.hurtFlash, 0.3);
     game.sound('hurt', this.x, this.y);
     game.shake(4);
+    game.buzz(35);
     const a = src ? Math.atan2(this.y - src.y, this.x - src.x) : rand(0, TAU);
     this.lastHit = hitCause(src) || this.lastHit;
     // point back at where it came from (for acid: who threw it), unless that's right underneath you
@@ -481,7 +489,7 @@ export class Player {
       for (let i = 0; i < n; i++) {
         const a = this.sawAngle + (i / n) * TAU;
         const sx = this.x + Math.cos(a) * 26, sy = this.y - 2 + Math.sin(a) * 20;
-        for (const z of game.zombiesNear(sx, sy, 12)) {
+        for (const z of game.zombiesNear(sx, sy, 30)) {
           if (z.sawCd > 0) continue;
           if (dist2(sx, sy, z.x, z.y - z.bodyOff) < (z.r + 5) ** 2) {
             z.sawCd = 0.28;
@@ -504,13 +512,13 @@ export class Player {
         for (const z of game.zombies) {
           if (z.dead) continue;
           const dd = dist2(d.x, d.y, z.x, z.y);
-          if (dd < bd && game.map.los(d.x, d.y + 10, z.x, z.y - 4)) {
+          if (dd < bd && game.map.clearShot(d.x, d.y, z.x, z.aimY)) {
             bd = dd;
             best = z;
           }
         }
         if (best) {
-          const a = Math.atan2(best.y - best.bodyOff - d.y, best.x - d.x);
+          const a = Math.atan2(best.aimY - d.y, best.x - d.x);
           game.addBullet({ x: d.x, y: d.y, a, speed: 420, dmg: 11 * this.dmgMul(), range: 200, pierce: 0, ricochet: 0, knock: 20, owner: this, kind: 'drone', noProc: true });
           game.sound('smg', d.x, d.y, 0.35);
           d.cd = 0.4;
@@ -564,6 +572,8 @@ export class Player {
         this.step = step;
         this.sq.kick(0.16 * k);
         this.game.particles.dust(this.x, this.y + 2, 1, 3);
+        // every other step: the legs move faster than footsteps should sound
+        if (step % 2 === 0) this.game.sound(this.game.map.stepSound(this.x, this.y), this.x, this.y);
       }
     } else {
       // idle breathing
@@ -592,8 +602,15 @@ export class Player {
   }
 
   draw(g, cx, cy) {
+    // blink while invulnerable: see-through, never fully gone, or you'd lose yourself right after a hit
+    const blink = this.alive && this.iframes > 0 && this.dashT <= 0 && Math.floor(this.game.time * 20) % 2 === 0;
+    if (blink) g.globalAlpha = 0.4;
+    this.drawBody(g, Math.round(this.x - cx), Math.round(this.y - cy));
+    g.globalAlpha = 1;
+  }
+
+  drawBody(g, x, y) {
     const set = this.sprites;
-    const x = Math.round(this.x - cx), y = Math.round(this.y - cy);
     if (this.state === 'downed' || this.state === 'dead') {
       const img = this.facing > 0 ? set.downed : set.downedFlipped;
       g.globalAlpha = this.state === 'dead' ? 0.5 : 1;
@@ -601,7 +618,6 @@ export class Player {
       g.globalAlpha = 1;
       return;
     }
-    if (this.iframes > 0 && this.dashT <= 0 && Math.floor(this.game.time * 20) % 2 === 0) return;
     const fi = this.frameIndex();
     const flash = this.hurtFlash > 0.15;
     const frames = flash ? (this.facing > 0 ? set.white : set.whiteFlipped) : this.facing > 0 ? set.frames : set.flipped;

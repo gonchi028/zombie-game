@@ -5,6 +5,7 @@ import { TouchControls } from './touch.js';
 import { fullscreenSupported, standalone, isFullscreen, toggleFullscreen, onFullscreenChange } from './fullscreen.js';
 import { Sfx } from './audio.js';
 import { Music } from './music.js';
+import { Ambience } from './ambience.js';
 import { UI } from './ui.js';
 import { Game } from './game.js';
 import { storage } from './utils.js';
@@ -16,11 +17,12 @@ const canvas = document.getElementById('game');
 const input = new Input(canvas);
 const sfx = new Sfx();
 const music = new Music(sfx);
+const ambience = new Ambience(sfx);
 let game = null;
 
 function controllersFor(mode) {
-  const p1 = (pad) => new HybridController(new KeyboardMouseController(input), new TouchController(touch), new GamepadController(input, pad));
-  if (mode === 1) return [p1(0)];
+  const p1 = (...pads) => new HybridController(new KeyboardMouseController(input), new TouchController(touch), ...pads.map((n) => new GamepadController(input, n)));
+  if (mode === 1) return [p1(0, 1)]; // solo: either gamepad works
   // Co-op: P1 on keyboard+mouse or touch (or a 2nd gamepad), P2 on the first gamepad (or arrow keys).
   return [p1(1), new HybridController(new ArrowsController(input), new GamepadController(input, 0))];
 }
@@ -120,6 +122,7 @@ function startRun(mode, chars) {
 }
 
 function beginRun(mode, chars) {
+  input.resetPadSlots();
   game.newRun(mode, chars, controllersFor(mode));
   guardBack();
 }
@@ -170,7 +173,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('blur', pause);
-document.addEventListener('visibilitychange', () => document.hidden && pause());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  pause();
+  ambience.hush();
+});
 
 let last = performance.now();
 let loggedError = false;
@@ -187,6 +194,7 @@ function frame(now) {
     }
     game.update(dt);
     music.update(dt, game);
+    ambience.update(dt, game);
     game.render();
     ui.pollGamepad(input, dt);
     touch.setVisible(ui.touch && game.state === 'playing');
@@ -213,4 +221,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 // Handy for debugging from the console.
 window.__game = game;
 window.__music = music;
+window.__ambience = ambience;
 window.__touch = touch;

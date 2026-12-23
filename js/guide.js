@@ -16,6 +16,7 @@ const ZOMBIES = [
   { id: 'spitter', wave: 4, desc: 'Keeps its distance and lobs acid.' },
   { id: 'brute', wave: 4, desc: 'Huge health. Shrugs off knockback.' },
   { id: 'bloater', wave: 6, desc: 'Explodes up close and hurts everyone nearby. Pop it early.' },
+  { id: 'lurker', wave: 7, desc: 'Strikes from the dark. Your flashlight holds it back, and it avoids lamps.' },
   { id: 'boss', wave: 5, boss: true, desc: 'Charges, slams and summons. Bait it into a wall to stun it.' },
   {
     id: 'brood', wave: 10, boss: true, extra: 'egg',
@@ -94,8 +95,8 @@ const OTHER_CONTROLS = [
     title: 'TOUCH (PHONES AND TABLETS)',
     rows: [
       [['LEFT SIDE'], 'drag to move'],
-      [['RIGHT SIDE'], 'drag to aim, push further to shoot'],
-      ['Thumb off the right side: you face the nearest zombie and shoot it (AUTO-FIRE, in Settings).'],
+      [['RIGHT SIDE'], 'drag to point your flashlight. It stays there when you let go'],
+      ['You shoot any zombie your flashlight is on. In the dark or behind a car, they are safe until you light them. With AUTO-FIRE off in Settings, push the right side further to shoot.'],
       ['Buttons by your right thumb: dash, ability, reload (TAKE when a gun is in reach), swap gun and road flare. Throws land on your target.'],
       [['II'], 'pause'],
     ],

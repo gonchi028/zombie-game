@@ -57,22 +57,31 @@ no dependencies. Open it in a browser and play.
 - **33 upgrade cards** to build your run, color-coded by what they boost: stat powerups,
   trade-off modifiers and build-defining epics like orbiting buzzsaws and combat drones.
 - **Road flares** turn up when you're swarmed. Throw one and nearby zombies chase it instead of you.
-- **Night-time lighting.** Flashlight cones blocked by walls, street lamps, flickering neon,
-  police sirens, burning barrels and glowing zombie eyes. Blood and corpses stay where they fall.
+- **Night-time lighting.** Flashlights that throw shadows behind walls, cars and trees, warm street
+  lamps in a cold blue night, flickering neon, police sirens, burning barrels and glowing zombie eyes.
+  Blood and corpses stay where they fall.
+- **Rainy waves.** Puddles that mirror the lamps, neon and sirens, and lightning that shows the whole horde
+  for a moment. It changes the mood, not the difficulty.
 - **An adaptive soundtrack.** Eerie ambience on the title screen, a driving track during waves that
   builds as the horde closes in, a heavier theme when the boss shows up, and a calm theme between
   waves. All of it is synthesized live.
+- **Sound you can play by.** Your heartbeat pounds when you're nearly dead, a click tells you the gun is
+  loaded, and footsteps change on wood and grass. Underneath, wind and the odd distant siren or howl.
 - **Juicy animation.** Characters squash, stretch, lean and bob. Zombies flinch from hits and
   ragdoll across the street when they die.
+- **A horde of somebodies.** Dozens of looks, from office workers, nurses and police to butchers and punks,
+  in different sizes, with torn-off arms and open ribs. Eye color still tells you what's coming.
+- **Hits that land.** Big kills freeze the action for a split second, explosions throw debris and leave smoke
+  drifting in the light, and bosses stagger and burst, lighting up the whole street. Phones that can, vibrate.
 - **Solo or local co-op**, with revives. Keyboard + mouse, arrow keys with auto-aim, or gamepads.
-- **Plays on phones and tablets.** On-screen twin sticks with aim assist, auto-fire and thumb-sized
+- **Plays on phones and tablets.** On-screen twin sticks where your flashlight is your aim, and thumb-sized
   buttons appear as soon as you touch the screen. A fullscreen button sits on the title screen and next to
   the pause button. On iPhones, which don't allow fullscreen web pages, it shows how to add the game
   to the Home Screen, where it opens fullscreen and in landscape like an app.
 - **Plays offline.** After your first visit the whole game is cached, so it runs with no connection,
   from the browser or the Home Screen.
-- **Settings** for sound and music volume, screen shake (full, low or off), the red hurt flash,
-  fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
+- **Settings** for sound and music volume, screen shake (full, low or off), the red hurt flash, rain,
+  lightning, vibration, fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
   your keyboard layout, so on AZERTY the default keys show as Z Q S D.
 - **Know what hit you.** A red marker points at whatever just hurt you, even in the fog or the dark.
   The game-over screen says what killed you and shows each survivor's build.
@@ -154,15 +163,15 @@ You carry two guns. **Slot 1** is your survivor's signature gun, with unlimited 
 | Sawed-Off | 7 × 11 | 3.2/s | 2 / ∞ | Bruno's signature | Huge knockback, short range |
 | Twin Pistols | 10 | 8/s | 24 / ∞ | Mara's signature | Shots alternate between hands |
 | Nail Gun | 12 | 5.5/s | 30 / ∞ | Ivy's signature | Nails pierce 2 zombies |
-| Assault Rifle | 13 | 9/s | 30 / 210 | Wave 1 | Steady full-auto all-rounder |
-| Shotgun | 7 × 10 | 1.4/s | 6 / 42 | Wave 1 | Wrecks anything close |
-| SMG | 8 | 15/s | 40 / 280 | Wave 1 | Light hits, huge volume |
+| Assault Rifle | 17 | 9/s | 30 / 210 | Wave 1 | Steady full-auto all-rounder |
+| Shotgun | 7 × 16 | 1.7/s | 6 / 42 | Wave 1 | Wrecks anything close |
+| SMG | 11 | 15/s | 40 / 280 | Wave 1 | Light hits, huge volume |
 | Flamethrower | 4 + burn | 22/s | 100 / 300 | Wave 3 | Passes through crowds, sets zombies on fire |
-| Sniper Rifle | 95 | 1/s | 5 / 30 | Wave 3 | Pierces 6 zombies |
-| Tesla Gun | 22 | 5/s | 30 / 150 | Wave 3 | Lightning chains to 3 more zombies |
-| Grenade Launcher | 55 (blast) | 1.6/s | 6 / 30 | Wave 5 | Lobbed shells burst on impact |
-| Rocket Launcher | 30 + 80 blast | 1.1/s | 4 / 20 | Wave 5 | Big blast radius, slow reload |
-| Minigun | 9 | 24/s | 200 / 600 | Wave 5 | Spins up first, slows you while firing |
+| Sniper Rifle | 130 | 1.4/s | 5 / 30 | Wave 3 | Pierces 8 zombies |
+| Tesla Gun | 20 | 5/s | 30 / 150 | Wave 3 | Lightning chains to 3 more zombies |
+| Grenade Launcher | 75 (blast) | 1.9/s | 6 / 36 | Wave 5 | Lobbed shells burst on impact |
+| Rocket Launcher | 30 + 120 blast | 1.1/s | 4 / 24 | Wave 5 | Huge blast radius, small magazine |
+| Minigun | 12 | 24/s | 200 / 600 | Wave 5 | Spins up first, slows you while firing |
 
 ### Zombies
 
@@ -174,6 +183,7 @@ You carry two guns. **Slot 1** is your survivor's signature gun, with unlimited 
 | Spitter | Wave 4 | Keeps its distance and lobs acid. |
 | Brute | Wave 4 | Huge health, shrugs off knockback. |
 | Bloater | Wave 6 | Explodes up close and hurts everyone nearby, zombies included. Pop it early. |
+| Lurker | Wave 7 | Nearly invisible in the dark, fast, and goes for your back. Your flashlight makes it cower and back away, and it won't follow you into lamp or fire light for a while. Listen for the whisper. |
 | **The Abomination** | Boss, wave 5 | Charges, slams the ground and summons walkers. Bait it into a wall and it stuns itself. Road flares don't fool it. |
 | **The Broodmother** | Boss, wave 10 | Hangs back and lobs barrages of acid. Rings on the ground show where each glob will land. She lays egg sacs that hatch into two runners each after 6 seconds, so pop them first. Get close and she backs away, and if you corner her she sprays acid all around her. Below half health she enrages and does everything faster. Road flares don't fool her either. |
 
@@ -211,7 +221,7 @@ Zombies sometimes drop pickups when they die:
 | Pickup | Effect |
 | --- | --- |
 | Ammo | Reserve ammo for your found gun. Only drops while someone carries one. |
-| Medkit | Heals 30 HP. |
+| Medkit | Heals 30 HP. Stays on the ground while you're at full health. |
 | Rage | Double damage for 10 seconds. |
 | Max Ammo | Refills every gun on the team. |
 | **Road Flare** | Drops more often the more zombies crowd you. You can hold one. Throw it and zombies that can see it chase it for about 6 seconds, then it pops in a small explosion. |
@@ -282,7 +292,7 @@ other three.
 | --- | --- | --- | --- | --- |
 | Move | `W` `A` `S` `D` | Arrows | Left stick | Drag on the left half |
 | Aim | Mouse | Auto-aim (nearest zombie) | Right stick | Drag on the right half |
-| Shoot | Left click | `Enter` | RT | Push the aim stick further, or auto-fire |
+| Shoot | Left click | `Enter` | RT | Automatic, at zombies in your light |
 | Ability | `Q` / right click | `/` | LT / LB | Ability button |
 | Dash | `Space` / `Left Shift` | `Right Shift` | A | Dash button |
 | Reload | `R` | `.` | X | Reload button |
@@ -298,19 +308,21 @@ the mouse buttons, wheel and `1` `2` keep their jobs.
 
 `M` mutes everything and `N` turns the music on or off. Both are remembered between visits, along
 with everything on the **Settings** screen (title menu or pause menu): sound and music volume,
-screen shake, the hurt flash, fullscreen and auto-fire. On the upgrade screen, press `1` `2` `3` to
+screen shake, the hurt flash, rain, lightning, fullscreen and auto-fire. On the upgrade screen, press `1` `2` `3` to
 pick a card and `R` to reroll. Menus work with the mouse, the arrow keys, a gamepad's D-pad or a
 tap; on the Settings screen, left and right change the setting.
 
 The touch controls show up when you touch the screen, and go away when you move a mouse. They cover
 the whole screen, including the black bars at the sides of wide phones. The move and aim sticks
-appear wherever your thumbs land and stay there until you lift. The aim stick has a
-little aim assist: it locks on to a zombie within about 20° of where you point.
+appear wherever your thumbs land and stay there until you lift. The left one only moves you; the right
+one only points your flashlight, which stays put when you let go.
 
-With your thumb off the aim stick, you face the nearest zombie in sight and **auto-fire** at it once
-it's in range, so your right thumb is free for the buttons. Turn auto-fire off in Settings if
-you'd rather only shoot with the aim stick. Grenades, Molotovs and flares land on the zombie you're
-aiming at; Ivy's turret always lands next to her. In co-op on a tablet, player 2 uses a gamepad.
+**What you light up, you shoot.** With auto-fire on, your gun turns to the zombie nearest the middle of
+your light and fires. Shots are precise in the middle and sloppy at the edges, so point well. Anything
+in the dark, behind you or in the shadow of a car is safe until you light it. The light keeps working
+while your right thumb is on the buttons. Turn auto-fire off in Settings if you'd rather push the aim
+stick further to shoot. Grenades, Molotovs and flares land on the zombie you're aiming at; Ivy's turret
+always lands next to her. In co-op on a tablet, player 2 uses a gamepad.
 
 On phones, the first "back" (such as Safari's edge swipe) pauses the run instead of leaving the page.
 
@@ -369,18 +381,21 @@ js/
   waves.js          wave composition, scaling and spawn placement
   upgrades.js       upgrade card pool, categories, rarities and roll logic
   data.js           weapons, survivors and zombie base stats  ← start here to tune balance
-  sprites.js        all pixel art as palette strings, baked to canvases at boot
+  sprites.js        pixel art as palette strings, baked to canvases at boot
+  zombieart.js      what the common zombies look like: heads, bodies and colors to mix
   anim.js           procedural animation: springs, poses, easing
   lighting.js       darkness overlay, raycast flashlight cones, additive glows
+  weather.js        rain, puddles and their reflections, lightning
   particles.js      particles and permanent decals: blood, corpses, ragdolls, scorch marks
   tracker.js        motion tracker radar (Motion Tracker and Deep Scan upgrades)
   audio.js          procedural Web Audio sound effects
+  ambience.js       rain, wind and distant city sounds under a run
   music.js          procedural adaptive soundtrack: step sequencer, synth instruments, moods
   input.js          keyboard, mouse, gamepad and touch input, plus per-player controllers
   touch.js          on-screen sticks and buttons for phones and tablets
   fullscreen.js     fullscreen toggle (with the prefixed API older iPads need)
   ui.js             menus, upgrade cards, HUD, weapon rack, settings and key binding screens
-  settings.js       volumes, screen shake, hurt flash and key bindings, saved in the browser
+  settings.js       volumes, screen shake, hurt flash, rain, lightning and key bindings, saved in the browser
   records.js        lifetime records saved after every game over (shown on the Records screen)
   guide.js          the How to Play screen, built from the game's own data and sprites
   dom.js            small DOM helpers shared by the menus and the guide
@@ -409,7 +424,7 @@ js/
   abilities that set something up where they land, like the med station and turret, go through
   `deploy()`.
 - **New zombie or boss.** Add an entry to `ZOMBIES` in `js/data.js` (a `boss` block makes it a boss:
-  HUD bar, banners, immune to flares), its art to `SPR` in `js/sprites.js`, and its eyes, motion
+  HUD bar, banners, immune to flares), its art to `LOOKS` in `js/zombieart.js`, and its eyes, motion
   and behavior in `js/zombie.js`. Try it in the [sandbox](#sandbox) before adding it to a wave in
   `js/waves.js`; it shows up in the sandbox's spawn list on its own.
 - **New upgrade.** Add an entry to `UPGRADES` in `js/upgrades.js` with an `apply(player)` function,

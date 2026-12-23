@@ -558,6 +558,10 @@ kbd {
   letter-spacing: 0.08em;
 }
 #banner-sub { font-size: 1.8em; color: #c9bda3; margin-top: 0.4em; letter-spacing: 0.15em; text-shadow: 0 0.1em 0 #000; }
+/* mid-fight (a boss arrives or falls): small and out of the way, right under the boss bar */
+#banner.small { top: 6em; }
+#banner.small #banner-title { font-size: 1.1em; }
+#banner.small #banner-sub { font-size: 1.3em; margin-top: 0.2em; }
 @keyframes banner {
   0% { opacity: 0; transform: scale(1.4); letter-spacing: 0.3em; }
   12% { opacity: 1; transform: scale(1); }
@@ -784,11 +788,15 @@ kbd {
 .g-weapon.signature .g-segs i.on { background: var(--oc); }
 
 /* zombies */
-.g-zombies { grid-template-columns: repeat(5, 1fr); }
-.g-zombie { display: flex; flex-direction: column; align-items: center; gap: 0.3em; text-align: center; padding-top: 1.1em; }
+.g-zombies { grid-template-columns: repeat(14, 1fr); } /* seven zombies, then the two bosses */
+.g-zombie { grid-column: span 2; display: flex; flex-direction: column; align-items: center; gap: 0.3em; text-align: center; padding-top: 1.1em; }
 .g-zombie .g-art { height: 6em; }
-.g-zombie.boss .g-art { height: 8em; }
-.g-zombie.boss { grid-column: span 2; border-color: #6a2630; background: linear-gradient(180deg, rgba(120, 20, 30, 0.25), rgba(10, 9, 14, 0.85) 70%); }
+.g-zombie.boss .g-art { height: 7em; }
+.g-zombie.boss { grid-column: span 7; border-color: #6a2630; background: linear-gradient(180deg, rgba(120, 20, 30, 0.25), rgba(10, 9, 14, 0.85) 70%); }
+.g-zombie.boss { display: grid; grid-template-columns: auto 1fr; column-gap: 1.2em; align-content: center; text-align: left; padding: 0.8em 1.4em; }
+.g-zombie.boss .g-art { grid-row: 1 / 3; align-self: center; }
+.g-zombie.boss .g-title { align-self: end; }
+.g-zombie.boss .g-desc { align-self: start; }
 .g-zombie.boss .g-title { color: #ff5a4e; }
 .g-zombie.boss .g-badge { color: #ff5a4e; }
 .g-zombie.boss.brood { border-color: #3e5a1e; background: linear-gradient(180deg, rgba(90, 130, 30, 0.22), rgba(10, 9, 14, 0.85) 70%); }

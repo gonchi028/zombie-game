@@ -77,5 +77,6 @@ export function rollChoices(player, wave, count = 3) {
     out.push(pick);
     pool.splice(pool.indexOf(pick), 1);
   }
-  return out;
+  // everything maxed out: there must still be a card to pick, or the run could never go on
+  return out.length ? out : [UPGRADE_BY_ID.medkit];
 }

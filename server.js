@@ -32,7 +32,13 @@ async function sandboxPage() {
 }
 
 createServer(async (req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let path;
+  try {
+    path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  } catch {
+    res.writeHead(400).end('Bad request'); // a malformed URL, like /%E0%A4%A
+    return;
+  }
   if (path === '/dev' || path === '/dev/') {
     res.writeHead(200, { 'Content-Type': types['.html'], 'Cache-Control': 'no-cache' });
     res.end(await sandboxPage());

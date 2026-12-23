@@ -2,6 +2,7 @@
 import { makeCanvas, pixCircle, pixEllipse, pixRing, rand, TAU } from './utils.js';
 import { drawPosed } from './anim.js';
 import { drawText } from './font.js';
+import { tint } from './sprites.js';
 
 const BLOOD = ['#5e0f0f', '#7a1414', '#4a0b0b', '#6a1010'];
 const FIRE = ['#fff3b0', '#ffd24a', '#ff9a2a', '#ff5a1a', '#b8260a', '#5a1208'];
@@ -9,6 +10,7 @@ const FIRE = ['#fff3b0', '#ffd24a', '#ff9a2a', '#ff5a1a', '#b8260a', '#5a1208'];
 export class Decals {
   constructor(w, h) {
     [this.canvas, this.ctx] = makeCanvas(w, h);
+    this.corpses = new Map(); // darkened copies of the body sprites
   }
   clear() {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -32,9 +34,12 @@ export class Decals {
     }
     g.globalAlpha = 1;
   }
-  // A body that finished its ragdoll flight, lying at (x, y) rotated by rot.
+  // A body that finished its ragdoll flight, lying at (x, y) rotated by rot. Darker than anything
+  // still standing, so a street full of corpses doesn't hide the zombies walking over it.
   body(img, x, y, rot) {
     const g = this.ctx;
+    if (!this.corpses.has(img)) this.corpses.set(img, tint(img, '#0c0a10', 0.5));
+    img = this.corpses.get(img);
     g.save();
     g.globalAlpha = 0.92;
     g.translate(Math.round(x), Math.round(y));
@@ -90,9 +95,9 @@ export class Particles {
     }
   }
 
-  gibs(x, y, count = 5, palette = BLOOD) {
+  gibs(x, y, count = 5, palette = BLOOD, force = 1) {
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * TAU, s = rand(30, 90);
+      const a = Math.random() * TAU, s = rand(30, 90) * force;
       this.add({
         type: 'drop', x, y, z: rand(4, 10), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(40, 110),
         gravity: 300, life: 2, color: palette[i % palette.length], size: 2, stamp: true,
@@ -131,7 +136,34 @@ export class Particles {
     });
   }
 
-  explosion(x, y, r) {
+  // `small`: one of many (explosive rounds), so it skips the debris and the lingering smoke.
+  explosion(x, y, r, small = false) {
+    // a ragged fireball: lumps that boil outward and cool from white to red, the middle ones first and hottest
+    for (let i = 0, n = small ? 5 : 14; i < n; i++) {
+      const a = Math.random() * TAU, d = (i / n) * r * 0.55;
+      this.add({
+        type: 'blast', x: x + Math.cos(a) * d * 0.5, y: y + Math.sin(a) * d * 0.4, vx: Math.cos(a) * d * 4, vy: Math.sin(a) * d * 3.2 - 12, drag: 5,
+        life: rand(0.1, 0.18) + (i / n) * 0.16, size: r * rand(0.13, 0.24), add: true,
+      });
+    }
+    if (!small) {
+      // chunks of street, trailing smoke
+      for (let i = 0; i < 9; i++) {
+        const a = Math.random() * TAU, s = rand(50, 150);
+        this.add({
+          type: 'debris', x, y, z: 5, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vz: rand(90, 190), gravity: 330, drag: 0.6, life: 2.5,
+          color: Math.random() < 0.5 ? '#4a4640' : '#2c2a28', size: Math.random() < 0.5 ? 3 : 2, bounces: 1, trail: 0,
+        });
+      }
+      // smoke that hangs around and drifts, catching the light
+      for (let i = 0; i < 9; i++) {
+        const a = Math.random() * TAU, d = Math.random() * r * 0.7;
+        this.add({
+          type: 'smoke', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, vx: rand(-6, 10), vy: rand(-9, -3), drag: 0.4,
+          life: rand(1.8, 3.4), size: rand(4, 7), grow: rand(8, 14), color: '#4b4a50', soft: true,
+        });
+      }
+    }
     for (let i = 0; i < 28; i++) {
       const a = Math.random() * TAU, s = rand(20, r * 3);
       this.add({ type: 'fire', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, drag: 5, life: rand(0.25, 0.7), size: rand(1, 3) | 0, add: true });
@@ -208,6 +240,10 @@ export class Particles {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      if (p.type === 'debris' && (p.trail -= dt) <= 0) {
+        p.trail = 0.05;
+        this.add({ type: 'smoke', x: p.x, y: p.y - p.z, vy: -5, life: 0.45, size: 1, grow: 2, color: '#5a5650' });
+      }
       if (p.squash) p.squash = Math.max(0, p.squash - dt * 6);
       if (p.gravity) {
         p.vz -= p.gravity * dt;
@@ -225,13 +261,13 @@ export class Particles {
             this.decals.body(p.img, p.x, p.y - 1, p.rot);
             list[i] = list[list.length - 1];
             list.pop();
-          } else if (p.type === 'casing' && p.bounces > 0) {
+          } else if ((p.type === 'casing' || p.type === 'debris') && p.bounces > 0) {
             p.bounces--;
             p.vz = -p.vz * 0.35;
             p.vx *= 0.5;
             p.vy *= 0.5;
           } else {
-            if (p.stamp || p.type === 'casing') this.decals.pixel(p.x, p.y, p.type === 'casing' ? '#9a7a3a' : p.color, p.size);
+            if (p.stamp || p.type === 'casing' || p.type === 'debris') this.decals.pixel(p.x, p.y, p.type === 'casing' ? '#9a7a3a' : p.color, p.size);
             list[i] = list[list.length - 1];
             list.pop();
           }
@@ -246,12 +282,13 @@ export class Particles {
       const k = p.t / p.life;
       switch (p.type) {
         case 'drop':
+        case 'debris':
         case 'casing':
           g.fillStyle = p.color;
           g.fillRect(Math.round(p.x - cx), Math.round(p.y - p.z - cy), p.size, p.size);
           break;
         case 'smoke': {
-          g.globalAlpha = 0.45 * (1 - k);
+          g.globalAlpha = (p.soft ? 0.26 : 0.45) * (1 - k);
           pixCircle(g, p.x - cx, p.y - cy, Math.round(p.size + p.grow * k), p.color);
           g.globalAlpha = 1;
           break;
@@ -293,6 +330,10 @@ export class Particles {
           g.globalAlpha = 1 - k;
           g.fillRect(x, y, 1, 1);
           g.fillRect(Math.round(x - p.vx * 0.012), Math.round(y - p.vy * 0.012), 1, 1);
+          break;
+        case 'blast':
+          g.globalAlpha = 0.6 * (1 - k * 0.5);
+          pixCircle(g, x, y, Math.round(p.size * (k < 0.4 ? 0.7 + k * 0.75 : 1 - (k - 0.4) * 0.9)), k < 0.22 ? '#fff0c8' : k < 0.45 ? '#ffc04a' : k < 0.72 ? '#ff7a1e' : '#a8280c');
           break;
         case 'fire':
           g.globalAlpha = 0.9;

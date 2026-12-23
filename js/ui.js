@@ -300,8 +300,23 @@ export class UI {
       settings.flash = !settings.flash;
       saveSettings();
     });
+    row('RAIN', settings.rain ? 'ON' : 'OFF', () => {
+      settings.rain = !settings.rain;
+      saveSettings();
+    });
+    row('LIGHTNING FLASH', settings.lightning ? 'ON' : 'OFF', () => {
+      settings.lightning = !settings.lightning;
+      saveSettings();
+    });
     row('FULLSCREEN', this.fullscreenOn ? 'ON' : 'OFF', () => this.h.fullscreen(), 'fs-only');
     row('AUTO-FIRE', this.autoFireOn === false ? 'OFF' : 'ON', () => this.h.autofire(), 'touch-only');
+    // only where it can work: iPhones don't let web pages vibrate
+    if (navigator.vibrate) {
+      row('VIBRATION', settings.vibration ? 'ON' : 'OFF', () => {
+        settings.vibration = !settings.vibration;
+        saveSettings();
+      }, 'touch-only');
+    }
     const keys = row('KEYBOARD CONTROLS', '›', () => this.showKeys(), 'kbd-only link');
     keys.adjust = null; // ← → just move on from here
     if (focused >= 0 && this.current === 'scr-settings') list.children[focused]?.focus({ preventScroll: true });
@@ -576,8 +591,10 @@ export class UI {
   }
 
   // ------------------------------------------------------------------ banner
-  banner(title, sub = '', color = '#f3e6c8') {
+  // `small`: tucked under the boss bar, for news that comes mid-fight and mustn't cover the action.
+  banner(title, sub = '', color = '#f3e6c8', small = false) {
     const b = $('banner');
+    b.classList.toggle('small', small);
     $('banner-title').textContent = title;
     $('banner-sub').textContent = sub;
     b.style.setProperty('--bc', color);
@@ -841,12 +858,13 @@ export class UI {
   pollGamepad(input, dt) {
     if (!this.current || !input.pads.length || this.locked) return;
     if (this.asleep && this.current === 'scr-title') {
-      if (input.pads.some((p, i) => p.buttons.some((_, b) => input.padHit(i, b)))) this.wake();
+      if (input.pads.some((p, i) => p?.buttons.some((_, b) => input.padHit(i, b)))) this.wake();
       return;
     }
     this.padNavCd -= dt;
     for (let i = 0; i < input.pads.length; i++) {
       const p = input.pad(i);
+      if (!p) continue;
       const y = p.axes[1] || 0, x = p.axes[0] || 0;
       const side = input.padDown(i, 15) || x > 0.6 ? 1 : input.padDown(i, 14) || x < -0.6 ? -1 : 0;
       const dir = input.padDown(i, 13) || y > 0.6 ? 1 : input.padDown(i, 12) || y < -0.6 ? -1 : side;
