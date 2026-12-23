@@ -1,6 +1,6 @@
 // On-screen controls for phones and tablets. The move stick appears wherever the left thumb lands, the
-// aim stick does the same on the right half (pushing it far enough also fires), and the action buttons
-// sit around the aim stick. TouchController (input.js) turns this state into player 1's intents.
+// aim stick (which points the flashlight) does the same on the right half, and the action buttons sit
+// around the aim stick. TouchController (input.js) turns this state into player 1's intents.
 //
 // The layer covers the whole screen, not just the 16:9 game: wide phones have black bars at the sides,
 // and that's exactly where thumbs rest. Sizes are still in game px (var(--s)), so controls scale with
@@ -105,7 +105,7 @@ export class TouchControls {
     this.stage = $('stage');
     this.visible = false;
     this.cache = new Map();
-    // shoot the auto-aimed zombie while the right thumb is off the aim stick (TouchController)
+    // shoot whatever the flashlight is on; when off, push the aim stick further to shoot (TouchController)
     this.autoFire = storage.get('ll_autofire', true);
     this.move = new Stick(this.root, 'move', this);
     this.aim = new Stick(this.root, 'aim', this);

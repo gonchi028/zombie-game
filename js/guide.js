@@ -94,8 +94,8 @@ const OTHER_CONTROLS = [
     title: 'TOUCH (PHONES AND TABLETS)',
     rows: [
       [['LEFT SIDE'], 'drag to move'],
-      [['RIGHT SIDE'], 'drag to aim, push further to shoot'],
-      ['Thumb off the right side: you shoot at zombies that get close, but aiming yourself hits harder (AUTO-FIRE, in Settings).'],
+      [['RIGHT SIDE'], 'drag to point your flashlight. It stays there when you let go'],
+      ['You shoot any zombie your flashlight is on. In the dark or behind a car, they are safe until you light them. With AUTO-FIRE off in Settings, push the right side further to shoot.'],
       ['Buttons by your right thumb: dash, ability, reload (TAKE when a gun is in reach), swap gun and road flare. Throws land on your target.'],
       [['II'], 'pause'],
     ],

@@ -1,6 +1,6 @@
 // Keyboard, mouse and gamepad state, plus per-player "controllers" that turn raw input into intents.
-import { VIEW_W, VIEW_H } from './config.js';
-import { angleDiff, clamp, dist2 } from './utils.js';
+import { VIEW_W, VIEW_H, FLASHLIGHT } from './config.js';
+import { angleDiff, clamp, dist2, lerp } from './utils.js';
 import { settings, boundTo } from './settings.js';
 
 const BLOCK_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash', 'Quote']);
@@ -120,7 +120,7 @@ export class Input {
 // ------------------------------------------------------------------ controllers
 
 function emptyIntent() {
-  return { mx: 0, my: 0, aim: null, aimDist: 60, fire: false, reload: false, dash: false, ability: false, flare: false, interact: false, swap: 0, pause: false, useCursor: false };
+  return { mx: 0, my: 0, aim: null, look: null, aimDist: 60, fire: false, reload: false, dash: false, ability: false, flare: false, interact: false, swap: 0, pause: false, useCursor: false };
 }
 
 const DEAD = 0.22;
@@ -227,32 +227,29 @@ export class GamepadController {
   }
 }
 
-// Phones and tablets: the on-screen sticks and buttons from touch.js. The aim stick also fires, with
-// a little aim assist since thumbs are less precise than a mouse. With the thumb off the aim stick, you
-// turn to a nearby zombie and (with auto-fire on) shoot it, so the right thumb is free for the buttons.
-// That's a safety net, not a replacement for aiming: it only covers what's close, takes a moment to
-// react and turn, and isn't very accurate. Throws land on whatever you're aiming at.
-const AUTO = {
-  range: 100, // how far (game px) it looks for zombies
-  react: 0.35, // seconds before it starts shooting at a new target
-  turn: 4, // how fast it turns, radians per second
-  wobble: 0.24, // how far off (radians) the aim drifts to either side
-  burst: [0.6, 0.35], // it shoots for this long, then holds off for this long
-  switch: 0.6, // it stays on its target until another zombie is this much closer
+// Phones and tablets: the on-screen sticks and buttons from touch.js. The left stick only moves you. The
+// right one only points your flashlight, which stays put when you let go, and (with auto-fire on) you
+// shoot whatever it lights up: the light stays where you point it and the gun turns to a zombie in it.
+// Zombies in the dark, behind you or in the shadow of a car are safe until you light them.
+const GUN = {
+  react: 0.15, // seconds before it starts shooting when something steps into an empty light
+  turn: 7, // how fast it swings to one, radians per second: straight ahead is quicker than the edges
+  wobble: [0.04, 0.34], // how far off (radians) the aim drifts: in the middle of the light, and at its edge
+  keep: 0.65, // it stays on its target until another one scores this much better (see litTarget)
 };
-const ASSIST = { cone: 0.22, range: 200 }; // the aim stick locks on within about 13 degrees
 
 export class TouchController {
   constructor(touch) {
     this.touch = touch;
     this.label = 'TOUCH';
-    this.lastAim = 0;
-    this.target = null; // the zombie auto-aim is on...
-    this.onTarget = 0; // ...for how many seconds
+    this.look = 0; // where the flashlight points
+    this.aim = 0; // where the gun does
+    this.target = null; // the lit zombie the gun is on...
+    this.lit = 0; // how long there's been something in the light, seconds
     this.time = 0;
   }
-  // Only real touches count as using this device. Auto-aim and auto-fire run on their own, so they must
-  // not pull the player away from a keyboard or gamepad.
+  // Only real touches count as using this device. Auto-fire runs on its own, so it must not pull the
+  // player away from a keyboard or gamepad.
   active() {
     const t = this.touch;
     return t.move.id !== null || t.aim.id !== null || Object.keys(t.buttons).some((id) => t.hit(id));
@@ -265,65 +262,67 @@ export class TouchController {
     const t = this.touch;
     const o = emptyIntent();
     if (!t.visible) return o; // not in touch mode: no auto-fire for mouse, keyboard or gamepad players
-    [o.mx, o.my] = stick(t.move.vx, t.move.vy);
-    const aimAt = (z) => {
-      this.lastAim = Math.atan2(z.y - 4 - (player.y - 3), z.x - player.x);
-      o.aimDist = Math.hypot(z.x - player.x, z.y - player.y);
-    };
-    const m = t.aim.mag;
-    if (m > 0.15) {
-      const a = Math.atan2(t.aim.vy, t.aim.vx);
-      const z = assistTarget(player, game, a);
-      if (z) aimAt(z);
-      else {
-        this.lastAim = a;
-        o.aimDist = 40 + m * 100; // how far a throw flies with nothing to aim at
-      }
-      o.fire = m > 0.4;
-    } else {
-      this.autoAim(player, game, o);
-    }
-    if (m > 0.15) this.target = null; // let go of the stick and it has to find a target again
+    const dt = clamp(game.time - this.time, 0, 0.05);
     this.time = game.time;
-    o.aim = this.lastAim;
+    [o.mx, o.my] = stick(t.move.vx, t.move.vy);
+    const m = t.aim.mag;
+    if (m > 0.15) this.look = Math.atan2(t.aim.vy, t.aim.vx);
+    o.look = this.look;
+
+    const z = this.litTarget(player, game);
+    this.lit = z ? this.lit + dt : 0;
+    this.target = z;
+    let want = this.look;
+    if (z) {
+      // two slow waves that never line up, so the aim wanders instead of shaking
+      const drift = Math.sin(game.time * 2.3) * 0.6 + Math.sin(game.time * 5.1 + 1) * 0.4;
+      const at = Math.atan2(z.y - 4 - (player.y - 3), z.x - player.x);
+      want = at + drift * lerp(...GUN.wobble, Math.min(1, Math.abs(angleDiff(this.look, at)) / FLASHLIGHT.spread));
+      o.aimDist = Math.hypot(z.x - player.x, z.y - player.y);
+    } else o.aimDist = 90; // how far a throw flies with nothing to land on
+    // the gun never points outside the light, however sloppy the aim or fast the light swings
+    const inLight = (a) => this.look + clamp(angleDiff(this.look, a), -FLASHLIGHT.spread, FLASHLIGHT.spread);
+    this.aim = inLight(this.aim);
+    const off = angleDiff(this.aim, inLight(want));
+    this.aim += clamp(off, -GUN.turn * dt, GUN.turn * dt);
+    o.aim = this.aim;
+    if (t.autoFire) o.fire = !!z && this.lit > GUN.react && Math.abs(off) < 0.25 && o.aimDist <= player.weapon.def.range;
+    else o.fire = m > 0.4; // auto-fire off: push the stick further to shoot
+
     o.dash = t.hit('dash');
     o.ability = t.hit('ability');
     o.flare = t.hit('flare');
     o.reload = t.hit('reload');
     o.interact = o.reload; // the reload button turns into TAKE when a gun is in reach
     o.swap = t.hit('swap') ? 1 : 0;
-    // ...except the sentry turret, which belongs next to you, not in the middle of the horde
+    // throws land on the target, except the sentry turret, which belongs next to you
     if (o.ability && player.char.ability === 'turret') o.aimDist = 60;
     return o;
   }
 
-  autoAim(player, game, o) {
-    const dt = clamp(game.time - this.time, 0, 0.05);
-    const near = nearestTarget(player, game, AUTO.range);
-    const cur = this.target;
-    const dist = (z) => Math.hypot(z.x - player.x, z.y - player.y);
-    const keep = cur && !cur.dead && near && dist(cur) < AUTO.range && dist(near) > dist(cur) * AUTO.switch
-      && game.map.clearShot(player.x, player.y - 3, cur.x, cur.y - 4);
-    if (!keep) {
-      this.target = near;
-      this.onTarget = 0;
+  // The zombie to shoot: one your flashlight is on, with nothing in the way of the bullet. The nearer it
+  // is to the middle of the light, and to you, the better.
+  litTarget(player, game) {
+    const { map } = game;
+    const x = player.x, y = player.y - 3, range = game.lightRange();
+    const tall = map.tallNear(x, y, range);
+    let best = null, bs = Infinity, current = Infinity;
+    for (const z of game.zombies) {
+      if (z.dead) continue;
+      const dx = z.x - x, dy = z.y - 4 - y, d = Math.hypot(dx, dy);
+      if (d > range) continue;
+      const a = Math.atan2(dy, dx), off = Math.abs(angleDiff(this.look, a));
+      if (off > FLASHLIGHT.spread) continue;
+      const score = off * 150 + d * 0.5;
+      if (score >= bs && z !== this.target) continue;
+      if (map.rayLength(x, y, a, range, tall) < d || !map.clearShot(x, y, z.x, z.y - 4)) continue;
+      if (z === this.target) current = score;
+      if (score < bs) {
+        bs = score;
+        best = z;
+      }
     }
-    const z = this.target;
-    if (!z) {
-      if (o.mx || o.my) this.lastAim = Math.atan2(o.my, o.mx);
-      return;
-    }
-    this.onTarget += dt;
-    o.aimDist = dist(z);
-    // two slow waves that never line up, so the aim wanders instead of shaking
-    const drift = (Math.sin(game.time * 2.3) * 0.6 + Math.sin(game.time * 5.1 + 1) * 0.4) * AUTO.wobble;
-    const off = angleDiff(this.lastAim, Math.atan2(z.y - 4 - (player.y - 3), z.x - player.x) + drift);
-    this.lastAim += clamp(off, -AUTO.turn * dt, AUTO.turn * dt);
-    const [on, rest] = AUTO.burst;
-    const def = player.weapon.def;
-    // (a gun that has to spin up would never get going in bursts)
-    const bursting = def.spinup || (this.onTarget - AUTO.react) % (on + rest) < on;
-    o.fire = this.touch.autoFire && this.onTarget > AUTO.react && bursting && Math.abs(off) < 0.35 && o.aimDist <= def.range;
+    return current < Infinity && bs > current * GUN.keep ? this.target : best;
   }
 }
 
@@ -356,25 +355,6 @@ export class HybridController {
     o.pause = intents.some((x) => x.pause);
     return o;
   }
-}
-
-// The zombie closest to where the aim stick points (see ASSIST), if there's a clear shot at it.
-function assistTarget(player, game, a) {
-  let best = null, bs = Infinity;
-  for (const z of game.zombies) {
-    if (z.dead) continue;
-    const dx = z.x - player.x, dy = z.y - player.y;
-    const d = Math.hypot(dx, dy);
-    if (d > ASSIST.range) continue;
-    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a)));
-    if (off > ASSIST.cone) continue;
-    const score = off * 200 + d; // mostly angle, then distance
-    if (score < bs && game.map.clearShot(player.x, player.y - 3, z.x, z.y - 4)) {
-      bs = score;
-      best = z;
-    }
-  }
-  return best;
 }
 
 function nearestTarget(player, game, range) {

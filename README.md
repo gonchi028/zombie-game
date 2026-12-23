@@ -70,7 +70,7 @@ no dependencies. Open it in a browser and play.
 - **Juicy animation.** Characters squash, stretch, lean and bob. Zombies flinch from hits and
   ragdoll across the street when they die.
 - **Solo or local co-op**, with revives. Keyboard + mouse, arrow keys with auto-aim, or gamepads.
-- **Plays on phones and tablets.** On-screen twin sticks with aim assist, auto-fire and thumb-sized
+- **Plays on phones and tablets.** On-screen twin sticks where your flashlight is your aim, and thumb-sized
   buttons appear as soon as you touch the screen. A fullscreen button sits on the title screen and next to
   the pause button. On iPhones, which don't allow fullscreen web pages, it shows how to add the game
   to the Home Screen, where it opens fullscreen and in landscape like an app.
@@ -287,7 +287,7 @@ other three.
 | --- | --- | --- | --- | --- |
 | Move | `W` `A` `S` `D` | Arrows | Left stick | Drag on the left half |
 | Aim | Mouse | Auto-aim (nearest zombie) | Right stick | Drag on the right half |
-| Shoot | Left click | `Enter` | RT | Push the aim stick further, or auto-fire |
+| Shoot | Left click | `Enter` | RT | Automatic, at zombies in your light |
 | Ability | `Q` / right click | `/` | LT / LB | Ability button |
 | Dash | `Space` / `Left Shift` | `Right Shift` | A | Dash button |
 | Reload | `R` | `.` | X | Reload button |
@@ -309,14 +309,15 @@ tap; on the Settings screen, left and right change the setting.
 
 The touch controls show up when you touch the screen, and go away when you move a mouse. They cover
 the whole screen, including the black bars at the sides of wide phones. The move and aim sticks
-appear wherever your thumbs land and stay there until you lift. The aim stick has a
-little aim assist: it locks on to a zombie within about 13° of where you point.
+appear wherever your thumbs land and stay there until you lift. The left one only moves you; the right
+one only points your flashlight, which stays put when you let go.
 
-With your thumb off the aim stick, you turn to zombies that get close and **auto-fire** at them, so your
-right thumb is free for the buttons. It's slower and sloppier than aiming yourself, and only covers what's
-near you, so use the stick when it matters. Turn auto-fire off in Settings if
-you'd rather only shoot with the aim stick. Grenades, Molotovs and flares land on the zombie you're
-aiming at; Ivy's turret always lands next to her. In co-op on a tablet, player 2 uses a gamepad.
+**What you light up, you shoot.** With auto-fire on, your gun turns to the zombie nearest the middle of
+your light and fires. Shots are precise in the middle and sloppy at the edges, so point well. Anything
+in the dark, behind you or in the shadow of a car is safe until you light it. The light keeps working
+while your right thumb is on the buttons. Turn auto-fire off in Settings if you'd rather push the aim
+stick further to shoot. Grenades, Molotovs and flares land on the zombie you're aiming at; Ivy's turret
+always lands next to her. In co-op on a tablet, player 2 uses a gamepad.
 
 On phones, the first "back" (such as Safari's edge swipe) pauses the run instead of leaving the page.
 

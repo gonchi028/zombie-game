@@ -71,6 +71,7 @@ export class Player {
     this.slot = 0;
     this.nearDrop = null; // weapon drop in reach that needs a button press to swap for
     this.aim = 0;
+    this.light = null; // where the flashlight points, when that's not where the gun does (touch controls)
     this.aimDist = 60;
     this.facing = 1;
     this.anim = 0;
@@ -220,6 +221,7 @@ export class Player {
     this.newGunT = Math.max(0, this.newGunT - dt);
 
     if (o.aim !== null) this.aim = o.aim;
+    this.light = o.look;
     this.aimDist = o.aimDist;
     this.facing = Math.cos(this.aim) >= 0 ? 1 : -1;
 

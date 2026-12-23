@@ -1,5 +1,5 @@
 // World simulation + rendering. main.js drives it; ui.js shows menus/HUD around it.
-import { VIEW_W, VIEW_H, AMBIENT_DARK, PLAYER_COLORS, TILE } from './config.js';
+import { VIEW_W, VIEW_H, AMBIENT_DARK, FLASHLIGHT, PLAYER_COLORS, TILE } from './config.js';
 import { WEAPONS, PICKUP_WEAPONS } from './data.js';
 import { CityMap } from './map.js';
 import { Lighting, buildCone } from './lighting.js';
@@ -1504,8 +1504,9 @@ export class Game {
     if (ps.length === 1 && ps[0].alive && ps[0].intent) {
       const p = ps[0];
       const look = p.intent.useCursor ? Math.min(p.aimDist, 200) * 0.2 : 20;
-      tx += Math.cos(p.aim) * look;
-      ty += Math.sin(p.aim) * look * 0.8;
+      const a = p.light ?? p.aim;
+      tx += Math.cos(a) * look;
+      ty += Math.sin(a) * look * 0.8;
     }
     const gx = clamp(tx - VIEW_W / 2, 0, this.map.pw - VIEW_W);
     const gy = clamp(ty - VIEW_H / 2, 0, this.map.ph - VIEW_H);
@@ -1844,6 +1845,11 @@ export class Game {
     g.restore();
   }
 
+  // How far flashlights reach right now.
+  lightRange() {
+    return FLASHLIGHT.range - this.fog * FLASHLIGHT.fogLoss;
+  }
+
   // The city's own lights near the screen, as they are this frame (flickering, dying in a blackout...):
   // [{ x, y, r, intensity, color, alpha, k }], k being how lit it is from 0 to 1.
   cityLights(cx, cy) {
@@ -1893,7 +1899,7 @@ export class Game {
       if (p.state === 'dead') continue;
       const x = p.x - cx, y = p.y - cy;
       lights.push({ x, y: y - 2, r: 44 - this.fog * 8, intensity: 0.6 });
-      if (p.alive && p.flashlight !== false) cones.push(buildCone(this.map, p.x, p.y - 3, p.aim, 0.42, 165 - this.fog * 70, cx, cy));
+      if (p.alive && p.flashlight !== false) cones.push(buildCone(this.map, p.x, p.y - 3, p.light ?? p.aim, FLASHLIGHT.spread, this.lightRange(), cx, cy));
       if (p.rage > 0) glows.push({ x, y: y - 6, r: 22, color: '#ff2a2a', alpha: 0.35 });
       for (const d of p.drones) glows.push({ x: d.x - cx, y: d.y - cy, r: 10, color: '#4fb2ff', alpha: 0.4 });
     }
