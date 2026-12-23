@@ -509,13 +509,13 @@ export class Player {
         for (const z of game.zombies) {
           if (z.dead) continue;
           const dd = dist2(d.x, d.y, z.x, z.y);
-          if (dd < bd && game.map.clearShot(d.x, d.y, z.x, z.y - z.bodyOff)) {
+          if (dd < bd && game.map.clearShot(d.x, d.y, z.x, z.aimY)) {
             bd = dd;
             best = z;
           }
         }
         if (best) {
-          const a = Math.atan2(best.y - best.bodyOff - d.y, best.x - d.x);
+          const a = Math.atan2(best.aimY - d.y, best.x - d.x);
           game.addBullet({ x: d.x, y: d.y, a, speed: 420, dmg: 11 * this.dmgMul(), range: 200, pierce: 0, ricochet: 0, knock: 20, owner: this, kind: 'drone', noProc: true });
           game.sound('smg', d.x, d.y, 0.35);
           d.cd = 0.4;

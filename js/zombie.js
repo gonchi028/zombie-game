@@ -118,6 +118,12 @@ export class Zombie {
     this.aiming = false;
   }
 
+  // Where turrets and drones aim: the body, but low enough on tall bosses that a wall right behind
+  // them doesn't get in the way.
+  get aimY() {
+    return this.y - Math.min(this.bodyOff, 5);
+  }
+
   // Called from Game.damageZombie: flinch back away from the hit.
   onHit(ax, ay, amount) {
     const m = Math.sqrt(this.mass);

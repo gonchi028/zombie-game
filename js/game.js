@@ -30,6 +30,7 @@ const DROP_REACH = 11;
 // Zombies are looked up by their feet but hit on the body. This is as far apart as those get (the
 // top of the biggest boss), plus a bullet's own size.
 const HIT_REACH = 28;
+const ACID_FLAT = 0.6; // acid pools are ovals: this tall for their width, both drawn and to stand in
 const LOW_HP = 0.3; // below this share of health, you hear your heartbeat
 const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
@@ -461,7 +462,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ special guns
-  // Tesla gun: arcs to the nearest zombie in front of the muzzle, then jumps to up to 3 more.
+  // Tesla gun: arcs to the nearest zombie in front of the muzzle, then jumps to up to 3 more
+  // (over cars, but not through walls).
   teslaShot(owner, x, y, a, dmg, range) {
     let best = null, bd = range * range;
     for (const z of this.zombiesNear(x, y, range)) {
@@ -471,7 +473,7 @@ export class Game {
       if (d >= bd) continue;
       let da = Math.atan2(dy, dx) - a;
       da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > 0.6 || !this.map.clearShot(x, y, z.x, z.y - z.bodyOff)) continue;
+      if (Math.abs(da) > 0.6 || !this.map.clearShot(x, y, z.x, z.aimY)) continue;
       bd = d;
       best = z;
     }
@@ -494,7 +496,7 @@ export class Game {
       for (const o of this.zombiesNear(cur.x, cur.y, 60)) {
         if (o.dead || hit.has(o.id)) continue;
         const d = dist2(cur.x, cur.y, o.x, o.y);
-        if (d < nd) {
+        if (d < nd && this.map.los(cur.x, cur.y, o.x, o.y)) {
           nd = d;
           next = o;
         }
@@ -650,7 +652,7 @@ export class Game {
       for (const o of this.zombiesNear(cur.x, cur.y, 75)) {
         if (o.dead || hit.has(o.id)) continue;
         const d = dist2(cur.x, cur.y, o.x, o.y);
-        if (d < bd) {
+        if (d < bd && this.map.los(cur.x, cur.y, o.x, o.y)) {
           bd = d;
           best = o;
         }
@@ -1314,7 +1316,7 @@ export class Game {
       for (const z of this.zombiesNear(gx, gy, tu.range)) {
         if (z.dead) continue;
         const d = dist2(gx, gy, z.x, z.y - z.bodyOff);
-        if (d < bd && this.map.clearShot(gx, gy, z.x, z.y - z.bodyOff)) {
+        if (d < bd && this.map.clearShot(gx, gy, z.x, z.aimY)) {
           bd = d;
           best = z;
         }
@@ -1323,7 +1325,7 @@ export class Game {
         tu.cd = 0.15;
         continue;
       }
-      tu.aim = Math.atan2(best.y - best.bodyOff - gy, best.x - gx);
+      tu.aim = Math.atan2(best.aimY - gy, best.x - gx);
       const mx = gx + Math.cos(tu.aim) * 7, my = gy + Math.sin(tu.aim) * 7;
       this.addBullet({
         x: mx, y: my, a: tu.aim + rand(-0.05, 0.05), speed: 440, dmg: 9 * tu.owner.dmgMul(), range: tu.range + 20,
@@ -1400,11 +1402,20 @@ export class Game {
       } else {
         if (Math.random() < dt * 8) this.particles.add({ type: 'spark', x: pool.x + rand(-pool.r, pool.r) * 0.7, y: pool.y + rand(-4, 4), vy: -8, life: 0.5, color: '#9aff4a', add: true });
         for (const p of this.players) {
-          if (p.alive && dist2(p.x, p.y, pool.x, pool.y) < pool.r * pool.r) p.hurt(pool.dps * 0.6, pool);
+          // what counts is where your feet are, and only the oval you can see
+          if (p.alive && dist2(p.x, (p.y + 2) / ACID_FLAT, pool.x, pool.y / ACID_FLAT) < pool.r * pool.r) p.hurt(pool.dps * 0.6, pool);
         }
       }
     }
     this.pools = this.pools.filter((p) => p.t > 0);
+  }
+
+  // Would this pickup do anything for p? If not, it's left for a teammate, or for later.
+  canUse(p, type) {
+    if (type === 'flare') return p.flares < MAX_FLARES;
+    if (type === 'health') return p.hp < p.maxHp - 1;
+    if (type === 'ammo') return !!p.weapons[1] && p.weapons[1].reserve < p.weapons[1].maxReserve();
+    return true;
   }
 
   updatePickups(dt) {
@@ -1413,8 +1424,7 @@ export class Game {
       const k = Math.exp(-6 * dt);
       pk.vx *= k;
       pk.vy *= k;
-      // a player whose flare slot is full leaves the flare for a teammate, or on the ground
-      const p = this.nearestPlayer(pk.x, pk.y, pk.type === 'flare' ? (o) => o.flares < MAX_FLARES : null);
+      const p = this.nearestPlayer(pk.x, pk.y, (o) => this.canUse(o, pk.type));
       if (p) {
         const dx = p.x - pk.x, dy = p.y - pk.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -1600,7 +1610,7 @@ export class Game {
         g.drawImage(SPR.medstation, Math.round(x) - 4, Math.round(y) - 5);
       } else {
         g.globalAlpha = 0.6 * fade;
-        pixEllipse(g, x, y, p.r, Math.round(p.r * 0.6), '#3f6a14');
+        pixEllipse(g, x, y, p.r, Math.round(p.r * ACID_FLAT), '#3f6a14');
         pixEllipse(g, x - 2, y - 1, p.r - 5, Math.round(p.r * 0.3), '#6f9a24');
         g.globalAlpha = 1;
       }

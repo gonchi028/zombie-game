@@ -213,7 +213,7 @@ Zombies sometimes drop pickups when they die:
 | Pickup | Effect |
 | --- | --- |
 | Ammo | Reserve ammo for your found gun. Only drops while someone carries one. |
-| Medkit | Heals 30 HP. |
+| Medkit | Heals 30 HP. Stays on the ground while you're at full health. |
 | Rage | Double damage for 10 seconds. |
 | Max Ammo | Refills every gun on the team. |
 | **Road Flare** | Drops more often the more zombies crowd you. You can hold one. Throw it and zombies that can see it chase it for about 6 seconds, then it pops in a small explosion. |
