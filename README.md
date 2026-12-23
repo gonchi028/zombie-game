@@ -69,6 +69,8 @@ no dependencies. Open it in a browser and play.
   loaded, and footsteps change on wood and grass. Underneath, wind and the odd distant siren or howl.
 - **Juicy animation.** Characters squash, stretch, lean and bob. Zombies flinch from hits and
   ragdoll across the street when they die.
+- **Hits that land.** Big kills freeze the action for a split second, explosions throw debris and leave smoke
+  drifting in the light, and bosses stagger and burst, lighting up the whole street. Phones that can, vibrate.
 - **Solo or local co-op**, with revives. Keyboard + mouse, arrow keys with auto-aim, or gamepads.
 - **Plays on phones and tablets.** On-screen twin sticks where your flashlight is your aim, and thumb-sized
   buttons appear as soon as you touch the screen. A fullscreen button sits on the title screen and next to
@@ -77,7 +79,7 @@ no dependencies. Open it in a browser and play.
 - **Plays offline.** After your first visit the whole game is cached, so it runs with no connection,
   from the browser or the Home Screen.
 - **Settings** for sound and music volume, screen shake (full, low or off), the red hurt flash, rain,
-  lightning, fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
+  lightning, vibration, fullscreen and auto-fire, plus **rebindable keys** for both keyboard players. Key names follow
   your keyboard layout, so on AZERTY the default keys show as Z Q S D.
 - **Know what hit you.** A red marker points at whatever just hurt you, even in the fog or the dark.
   The game-over screen says what killed you and shows each survivor's build.

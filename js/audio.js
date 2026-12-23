@@ -261,6 +261,12 @@ export class Sfx {
         this._tone(t, 1.3, 0.05, 'sawtooth', 96, 71, 0.4);
         this._tone(t + 0.9, 0.9, 0.04, 'sawtooth', 118, 84, 0.3);
         break;
+      case 'bossdie': // a roar that breaks apart as it falls
+        this._tone(t, 1.5, 0.5, 'sawtooth', 92, 34, 0.05);
+        this._tone(t, 1.5, 0.3, 'sawtooth', 139, 47, 0.05);
+        for (let i = 0; i < 6; i++) this._tone(t + i * 0.22, 0.16, 0.16, 'square', 210 - i * 22, 70);
+        this._noise(t, 1.5, 0.55, 'lowpass', 700, 1, 160);
+        break;
       case 'thunder': // a crack, then a long roll that comes and goes
         this._noise(t, 0.5, 0.9, 'lowpass', 1400, 0.6, 180);
         for (const [at, v] of [[0.12, 0.8], [0.55, 0.6], [1.1, 0.7], [1.8, 0.4]]) {

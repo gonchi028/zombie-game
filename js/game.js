@@ -34,6 +34,8 @@ const HIT_REACH = 28;
 const ACID_FLAT = 0.6; // acid pools are ovals: this tall for their width, both drawn and to stand in
 const LAMP = '#ff9a3c'; // the glow of a street lamp
 const BOSS_RIM = { boss: '#ff6a4a', brood: '#a8e04a' };
+const BOSS_FALL = 1.5; // seconds a dying boss staggers before it bursts
+const STOP_GAP = 0.4; // at least this long between two freezes, or a busy fight would stutter
 const LOW_HP = 0.3; // below this share of health, you hear your heartbeat
 const OUTLINE_SIZE = 72; // scratch canvas for the survivors' outlines: fits any pose plus the longest gun
 const ACID = ['#3f6a14', '#5a8a1a', '#2e4a10', '#6f9a24'];
@@ -122,6 +124,10 @@ export class Game {
     this.waves = new WaveManager(this);
     this.stats = { kills: 0, score: 0, time: 0, bosses: 0 };
     this.bossRef = null;
+    this.falling = []; // bosses in the middle of their death scene: { z, t, next, reward }
+    this.stopT = 0; // freeze left (see hitStop)
+    this.stopGap = 0;
+    this.slowT = 0; // slow motion left
     this.lastDowned = null;
     this.hurtFlash = 0;
     this.heartT = 0;
@@ -309,6 +315,32 @@ export class Game {
   shake(n) {
     n *= shakeScale(); // Settings: full, low or off
     this.cam.shake = Math.min(8, Math.max(this.cam.shake, n));
+  }
+
+  // Freeze the action for a split second so a big hit lands. Follows the screen shake setting.
+  hitStop(seconds, force = false) {
+    if (!force && this.stopGap > 0) return;
+    this.stopT = Math.max(this.stopT, seconds * shakeScale());
+    this.stopGap = STOP_GAP;
+  }
+
+  // How much of a frame the world gets: nearly none in a freeze, a third in slow motion.
+  worldTime(dt) {
+    this.stopGap = Math.max(0, this.stopGap - dt);
+    if (this.stopT > 0) {
+      this.stopT -= dt;
+      return dt * 0.05;
+    }
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      return dt * 0.35;
+    }
+    return dt;
+  }
+
+  // Phones that can: a short buzz.
+  buzz(pattern) {
+    if (this.ui.touch && settings.vibration) navigator.vibrate?.(pattern);
   }
 
   addFlash(x, y, r, life, color) {
@@ -703,9 +735,12 @@ export class Game {
     const boss = z.def.boss;
     this.particles.gibs(z.x, z.y - z.bodyOff, boss ? 24 : 5, pal);
     this.particles.blood(z.x, z.y - z.bodyOff, rand(0, TAU), 10, pal, 90);
-    this.decals.blood(z.x, z.y, boss ? 18 : z.r + 3, pal);
-    z.ragdoll(this.particles);
-    this.sound('zdie', z.x, z.y, 0.8);
+    if (!boss) {
+      this.decals.blood(z.x, z.y, z.r + 3, pal);
+      z.ragdoll(this.particles);
+      this.sound('zdie', z.x, z.y, 0.8);
+      if (z.type === 'brute') this.hitStop(0.045);
+    }
 
     if (z.type === 'bloater') {
       this.explode(z.x, z.y - 4, 44, 40 * (this.waves.scale?.dmg || 1), null, { hurtPlayers: true, acid: true, from: z.type });
@@ -714,9 +749,11 @@ export class Game {
       // the HUD bar moves on to the next boss still standing, if any
       if (this.bossRef === z) this.bossRef = this.zombies.find((o) => o.def.boss && !o.dead) || null;
       if (this.state !== 'title') this.stats.bosses++;
-      this.shake(8);
-      this.explode(z.x, z.y - 8, 50, 60, null, { visualOnly: true });
-      this.ui.banner(boss.slain, `+${Math.round(z.def.score * (1 + wave * 0.1))}`, '#ffd24a', true);
+      // it doesn't just drop: see updateFalling
+      this.falling.push({ z, t: 0, next: 0, reward: Math.round(z.def.score * (1 + wave * 0.1)) });
+      this.shake(5);
+      this.hitStop(0.12, true);
+      this.sound('bossdie', z.x, z.y);
       // with no Broodmother left, her unhatched eggs burst, and so do any still in the air
       if (z.type === 'brood' && !this.zombies.some((o) => o.type === 'brood' && !o.dead)) {
         for (const e of this.zombies) if (e.type === 'egg') this.killZombie(e, owner);
@@ -726,12 +763,62 @@ export class Game {
           this.particles.gibs(s.x, s.y - s.z, 8, ACID);
         }
       }
-      this.spawnPickup('maxammo', z.x, z.y);
-      this.spawnPickup('health', z.x + 8, z.y);
-      this.spawnPickup('health', z.x - 8, z.y);
       return;
     }
     if (counts) this.rollDrop(z);
+  }
+
+  // A boss's last moments: it staggers and swells while light breaks out of it, then bursts, lights up
+  // the whole street and leaves its loot.
+  updateFalling(dt) {
+    for (const f of this.falling) {
+      const { z } = f;
+      f.t += dt;
+      const k = Math.min(1, f.t / BOSS_FALL);
+      const pal = ACID_BLOOD.has(z.type) ? ACID : undefined;
+      z.flash = Math.sin(f.t * f.t * 26) > 0.4 ? 1 : 0; // blinks faster and faster
+      Object.assign(z.pose, {
+        ox: rand(-1, 1) * (1 + k * 2.5), oy: -k * 2, rot: Math.sin(f.t * 9) * 0.13, sx: 1 + k * 0.22 + rand(-0.03, 0.03), sy: 1 + k * 0.12 - Math.abs(Math.sin(f.t * 5)) * 0.08,
+      });
+      f.next -= dt;
+      if (f.next <= 0 && k < 1) {
+        // spurts from all over, closer and closer together
+        f.next = 0.2 - k * 0.13;
+        const x = z.x + rand(-z.r, z.r), y = z.y - rand(0, z.bodyOff * 2);
+        this.particles.gibs(x, y, 3, pal);
+        this.particles.blood(x, y, rand(0, TAU), 6, pal, 110);
+        this.addFlash(x, y, 34 + k * 40, 0.14, BOSS_RIM[z.type]);
+        this.shake(1.5 + k * 2.5);
+        this.sound('splat', x, y, 0.5);
+      }
+      if (k < 1) continue;
+      f.done = true;
+      this.burstBoss(z, f.reward, pal);
+    }
+    this.falling = this.falling.filter((f) => !f.done);
+  }
+
+  burstBoss(z, reward, pal) {
+    const y = z.y - z.bodyOff;
+    this.explode(z.x, z.y - 8, 64, 0, null, { visualOnly: true });
+    this.particles.gibs(z.x, y, 40, pal, 2);
+    this.particles.blood(z.x, y, 0, 30, pal, 160);
+    for (let i = 0; i < 5; i++) this.decals.blood(z.x + rand(-26, 26), z.y + rand(-16, 16), rand(8, 18), pal);
+    this.particles.ring(z.x, z.y, 120, BOSS_RIM[z.type], 0.6);
+    this.particles.ring(z.x, z.y, 80, '#ffffff', 0.4);
+    this.addFlash(z.x, y, 300, 0.9, BOSS_RIM[z.type]);
+    this.addFlash(z.x, y, 120, 0.25, '#ffe6c0');
+    z.hitAx = z.facing > 0 ? -1 : 1;
+    z.ragdoll(this.particles);
+    this.shake(8);
+    this.hitStop(0.14, true);
+    if (shakeScale() > 0) this.slowT = 0.7;
+    this.buzz([60, 40, 140]);
+    this.sound('slam', z.x, z.y);
+    this.ui.banner(z.def.boss.slain, `+${reward}`, '#ffd24a', true);
+    this.spawnPickup('maxammo', z.x, z.y);
+    this.spawnPickup('health', z.x + 8, z.y);
+    this.spawnPickup('health', z.x - 8, z.y);
   }
 
   rollDrop(z) {
@@ -766,6 +853,7 @@ export class Game {
   }
 
   explode(x, y, r, dmg, owner, o = {}) {
+    const kills = this.stats.kills;
     if (!o.visualOnly) {
       for (const z of this.zombiesNear(x, y, r + 16)) {
         if (z.dead) continue;
@@ -794,11 +882,16 @@ export class Game {
       this.decals.blood(x, y + 4, 14, ACID);
       this.addFlash(x, y, r * 2.2, 0.3, '#9aff4a');
     } else {
-      this.particles.explosion(x, y, r);
+      this.particles.explosion(x, y, r, !!o.small);
       this.decals.scorch(x, y + 3, r * 0.8);
       this.addFlash(x, y, r * 2.6, 0.3, '#ffa04a');
     }
     this.shake(o.small ? 2 : 6);
+    // the more it takes with it, the harder it lands
+    const took = this.stats.kills - kills;
+    if (took >= 3) this.hitStop(Math.min(0.09, 0.03 + took * 0.01));
+    else if (took && !o.small) this.hitStop(0.035);
+    if (!o.small && !o.visualOnly) this.buzz(25);
     this.sound('explosion', x, y, o.small ? 0.45 : 1);
   }
 
@@ -832,6 +925,7 @@ export class Game {
     this.particles.smoke(b.x, b.y, 10);
     this.decals.scorch(b.x, b.y + 4, 22);
     this.shake(8);
+    this.buzz(60);
     this.sound('slam', b.x, b.y);
   }
 
@@ -847,7 +941,7 @@ export class Game {
         this.updateCinematic(dt);
         break;
       case 'playing':
-        this.updateWorld(dt);
+        this.updateWorld(this.worldTime(dt));
         break;
       case 'dying':
         this.dyingT -= dt;
@@ -946,6 +1040,7 @@ export class Game {
     this.updatePickups(dt);
     this.updateWeaponDrops(dt);
     this.updateFires(dt);
+    this.updateFalling(dt);
     this.particles.update(dt);
     this.updateFlashes(dt);
     this.updateCamera(dt);
@@ -1553,7 +1648,7 @@ export class Game {
 
     for (const p of this.cast) pixEllipse(g, p.x - cx, p.y - cy + 2, 6, 2, 'rgba(0,0,0,0.4)');
 
-    const ents = [...this.zombies, ...this.players, ...this.cast];
+    const ents = [...this.zombies, ...this.falling.map((f) => f.z), ...this.players, ...this.cast];
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw(g, cx, cy);
 
@@ -1930,6 +2025,13 @@ export class Game {
         lights.push({ x, y, r: 24, intensity: 0.5 });
         glows.push({ x, y, r: 16, color: '#ff8a2a', alpha: 0.3 });
       }
+    }
+    for (const f of this.falling) {
+      // light breaking out of a dying boss, brighter as it goes
+      const k = Math.min(1, f.t / BOSS_FALL), fl = 0.85 + rand(-0.15, 0.15);
+      const x = f.z.x - cx, y = f.z.y - f.z.bodyOff - cy;
+      lights.push({ x, y, r: (40 + k * 70) * fl, intensity: 0.6 + k * 0.4 });
+      glows.push({ x, y, r: (26 + k * 60) * fl, color: BOSS_RIM[f.z.type], alpha: (0.25 + k * 0.5) * fl });
     }
     for (const b of this.bullets) {
       if (b.kind === 'rocket') {

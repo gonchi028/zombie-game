@@ -429,6 +429,7 @@ export class Player {
     game.hurtFlash = Math.max(game.hurtFlash, 0.3);
     game.sound('hurt', this.x, this.y);
     game.shake(4);
+    game.buzz(35);
     const a = src ? Math.atan2(this.y - src.y, this.x - src.x) : rand(0, TAU);
     this.lastHit = hitCause(src) || this.lastHit;
     // point back at where it came from (for acid: who threw it), unless that's right underneath you

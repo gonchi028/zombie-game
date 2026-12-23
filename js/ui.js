@@ -310,6 +310,13 @@ export class UI {
     });
     row('FULLSCREEN', this.fullscreenOn ? 'ON' : 'OFF', () => this.h.fullscreen(), 'fs-only');
     row('AUTO-FIRE', this.autoFireOn === false ? 'OFF' : 'ON', () => this.h.autofire(), 'touch-only');
+    // only where it can work: iPhones don't let web pages vibrate
+    if (navigator.vibrate) {
+      row('VIBRATION', settings.vibration ? 'ON' : 'OFF', () => {
+        settings.vibration = !settings.vibration;
+        saveSettings();
+      }, 'touch-only');
+    }
     const keys = row('KEYBOARD CONTROLS', '›', () => this.showKeys(), 'kbd-only link');
     keys.adjust = null; // ← → just move on from here
     if (focused >= 0 && this.current === 'scr-settings') list.children[focused]?.focus({ preventScroll: true });

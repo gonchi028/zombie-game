@@ -139,7 +139,7 @@ export class WaveManager {
           }
         }
       }
-      if (!this.queue.length && alive === 0) {
+      if (!this.queue.length && alive === 0 && !game.falling.length) {
         this.state = 'cleared';
         this.timer = 2.4;
         game.onWaveCleared();

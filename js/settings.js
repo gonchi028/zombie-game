@@ -45,7 +45,7 @@ const copyKeys = (keys) => ({ p1: { ...keys.p1 }, p2: { ...keys.p2 } });
 
 function load() {
   const saved = storage.get(KEY, {});
-  const s = { sfx: 1, music: 1, shake: 0, flash: true, rain: true, lightning: true, ...saved, keys: copyKeys(DEFAULT_KEYS) };
+  const s = { sfx: 1, music: 1, shake: 0, flash: true, rain: true, lightning: true, vibration: true, ...saved, keys: copyKeys(DEFAULT_KEYS) };
   // keep saved bindings, but only for actions that still exist (so new actions get their default)
   for (const scheme of ['p1', 'p2']) {
     for (const [action, codes] of Object.entries(saved.keys?.[scheme] || {})) {
